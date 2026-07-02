@@ -1,0 +1,137 @@
+.page {
+  font-family: "Segoe UI", sans-serif;
+  background: #f5f5f0;
+  color: #333;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+.title {
+  text-align: center;
+  margin-bottom: 20px;
+  color: #2c2c2c;
+}
+
+.controls {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.controls label {
+  font-weight: 600;
+}
+
+.select {
+  padding: 6px 10px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+.button {
+  padding: 10px 28px;
+  background: #3a5a40;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #588157;
+}
+
+.button:disabled {
+  background: #aaa;
+  cursor: not-allowed;
+}
+
+.progress {
+  text-align: center;
+  margin: 16px 0;
+  font-size: 14px;
+  color: #666;
+}
+
+.progressBar {
+  width: 100%;
+  max-width: 500px;
+  margin: 8px auto;
+  height: 8px;
+  background: #ddd;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progressBarFill {
+  height: 100%;
+  background: #588157;
+  transition: width 0.2s;
+}
+
+.results {
+  margin-top: 20px;
+}
+
+.weekendGroup {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+.weekendGroup h2 {
+  font-size: 18px;
+  margin-bottom: 12px;
+  color: #3a5a40;
+  border-bottom: 2px solid #e8e8e0;
+  padding-bottom: 8px;
+}
+
+.weekendGroup h3 {
+  font-size: 15px;
+  margin: 10px 0 6px;
+  color: #555;
+}
+
+.noResult {
+  color: #999;
+  font-style: italic;
+  margin-left: 12px;
+}
+
+.availableList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: 12px;
+}
+
+.chip {
+  background: #d4edda;
+  color: #155724;
+  padding: 4px 12px;
+  border-radius: 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.price {
+  color: #888;
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+.summary {
+  background: #fff3cd;
+  padding: 12px 16px;
+  border-radius: 6px;
+  margin-bottom: 20px;
+  font-weight: 600;
+  text-align: center;
+}

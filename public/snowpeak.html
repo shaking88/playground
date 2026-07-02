@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snow Peak 캠핑장 빈자리 조회</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #f5f5f0; color: #333; padding: 20px; }
+  h1 { text-align: center; margin-bottom: 20px; color: #2c2c2c; }
+  .controls { display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+  .controls label { font-weight: 600; }
+  .controls select, .controls input { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; }
+  button { padding: 10px 28px; background: #3a5a40; color: #fff; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; }
+  button:hover { background: #588157; }
+  button:disabled { background: #aaa; cursor: not-allowed; }
+  .progress { text-align: center; margin: 16px 0; font-size: 14px; color: #666; }
+  .progress-bar { width: 100%; max-width: 500px; margin: 8px auto; height: 8px; background: #ddd; border-radius: 4px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: #588157; width: 0%; transition: width 0.2s; }
+  .results { margin-top: 20px; }
+  .weekend-group { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+  .weekend-group h2 { font-size: 18px; margin-bottom: 12px; color: #3a5a40; border-bottom: 2px solid #e8e8e0; padding-bottom: 8px; }
+  .weekend-group h3 { font-size: 15px; margin: 10px 0 6px; color: #555; }
+  .no-result { color: #999; font-style: italic; margin-left: 12px; }
+  .available-list { display: flex; flex-wrap: wrap; gap: 8px; margin-left: 12px; }
+  .chip { background: #d4edda; color: #155724; padding: 4px 12px; border-radius: 16px; font-size: 13px; white-space: nowrap; }
+  .chip .price { color: #888; margin-left: 4px; font-size: 11px; }
+  .summary { background: #fff3cd; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px; font-weight: 600; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>Snow Peak 캠핑장 빈자리 조회</h1>
+
+<div class="controls">
+  <label>조회 월:</label>
+  <select id="monthSelect">
+    <option value="2026-04">2026년 4월</option>
+    <option value="2026-05">2026년 5월</option>
+    <option value="2026-06">2026년 6월</option>
+    <option value="2026-07">2026년 7월</option>
+    <option value="2026-08">2026년 8월</option>
+    <option value="2026-09">2026년 9월</option>
+    <option value="2026-10">2026년 10월</option>
+    <option value="2026-11">2026년 11월</option>
+  </select>
+  <button id="searchBtn" onclick="startSearch()">조회하기</button>
+</div>
+
+<div class="progress" id="progressArea" style="display:none;">
+  <div id="progressText">조회 중...</div>
+  <div class="progress-bar"><div class="progress-bar-fill" id="progressFill"></div></div>
+</div>
+
+<div id="summaryArea"></div>
+<div class="results" id="results"></div>
+
+<script>
+const CAMPFIELDS = {
+  ACP: ['003','025','027','028','029','030'],
+  CMP: ['004','017','018','019','020','021','022'],
+  CMP2: ['024','034','035','036','037','038','039','040','041','042','043','044','045','046'],
+  CMP3: ['047','048','049','050','051','052','053','054','055','056','057','058','059','060'],
+  CMP4: ['061','063','064','065','066','067','068']
+};
+
+const FIELD_LABELS = {
+  ACP: '오토캠핑',
+  CMP: '캠핑A',
+  CMP2: '캠핑B',
+  CMP3: '캠핑C',
+  CMP4: '캠핑D'
+};
+
+const BASE_URL = 'https://www.snowpeak.co.kr/restapi/res/campfield';
+
+function fmt(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const dd = String(d.getDate()).padStart(2,'0');
+  return `${y}${m}${dd}`;
+}
+
+function fmtDisplay(d) {
+  return `${d.getMonth()+1}/${d.getDate()}(${['일','월','화','수','목','금','토'][d.getDay()]})`;
+}
+
+function getWeekends(yearMonth) {
+  const [year, month] = yearMonth.split('-').map(Number);
+  const weekends = [];
+  const today = new Date();
+  today.setHours(0,0,0,0);
+
+  const daysInMonth = new Date(year, month, 0).getDate();
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = new Date(year, month - 1, d);
+    // Find Fridays (day 5)
+    if (date.getDay() === 5) {
+      const fri = new Date(year, month - 1, d);
+      const sat = new Date(year, month - 1, d + 1);
+      const sun = new Date(year, month - 1, d + 2);
+
+      // 2박3일: 금~일
+      if (fri >= today && sun.getMonth() === month - 1) {
+        weekends.push({
+          label: `${fmtDisplay(fri)} ~ ${fmtDisplay(sun)} (2박3일)`,
+          arrDate: fmt(fri),
+          depDate: fmt(sun),
+          type: '2박3일'
+        });
+      }
+      // 1박2일: 토~일
+      if (sat >= today && sun.getMonth() === month - 1) {
+        weekends.push({
+          label: `${fmtDisplay(sat)} ~ ${fmtDisplay(sun)} (1박2일)`,
+          arrDate: fmt(sat),
+          depDate: fmt(sun),
+          type: '1박2일'
+        });
+      }
+    }
+  }
+  return weekends;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function fetchAvailability(field, prodNo, arrDate, depDate) {
+  const url = `${BASE_URL}/${field}/dayList?arrDate=${arrDate}&depDate=${depDate}&adultCnt=2&childCnt=0&petYn=N&prodNo=${prodNo}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data;
+  } catch(e) {
+    console.error(`Error fetching ${field}/${prodNo}:`, e);
+    return null;
+  }
+}
+
+async function startSearch() {
+  const btn = document.getElementById('searchBtn');
+  btn.disabled = true;
+  const progressArea = document.getElementById('progressArea');
+  const progressText = document.getElementById('progressText');
+  const progressFill = document.getElementById('progressFill');
+  const resultsDiv = document.getElementById('results');
+  const summaryArea = document.getElementById('summaryArea');
+  progressArea.style.display = 'block';
+  resultsDiv.innerHTML = '';
+  summaryArea.innerHTML = '';
+
+  const month = document.getElementById('monthSelect').value;
+  const weekends = getWeekends(month);
+
+  if (weekends.length === 0) {
+    resultsDiv.innerHTML = '<p class="no-result">조회 가능한 주말이 없습니다.</p>';
+    progressArea.style.display = 'none';
+    btn.disabled = false;
+    return;
+  }
+
+  // Build all tasks
+  const allTasks = [];
+  for (const wk of weekends) {
+    for (const [field, prodNos] of Object.entries(CAMPFIELDS)) {
+      for (const prodNo of prodNos) {
+        allTasks.push({ ...wk, field, prodNo });
+      }
+    }
+  }
+
+  const total = allTasks.length;
+  let done = 0;
+  // results map: weekend.label -> { field -> [ {prodNo, displayNm, allAvailable, totalPrice} ] }
+  const resultMap = {};
+
+  // Process in batches of 10
+  const BATCH = 10;
+  for (let i = 0; i < allTasks.length; i += BATCH) {
+    const batch = allTasks.slice(i, i + BATCH);
+    const promises = batch.map(async (task) => {
+      const data = await fetchAvailability(task.field, task.prodNo, task.arrDate, task.depDate);
+      done++;
+      progressText.textContent = `조회 중... (${done}/${total})`;
+      progressFill.style.width = `${(done/total*100).toFixed(1)}%`;
+
+      if (!data || data.length === 0) return;
+
+      // Check if ALL days have resYn === 'Y'
+      const allAvailable = data.every(d => d.resYn === 'Y');
+      if (!allAvailable) return;
+
+      const displayNm = data[0].displayNm || `${task.field}-${task.prodNo}`;
+      const totalPrice = data.slice(0, -1).reduce((sum, d) => sum + Number(d.saleAmt || 0), 0);
+
+      if (!resultMap[task.label]) resultMap[task.label] = {};
+      if (!resultMap[task.label][task.field]) resultMap[task.label][task.field] = [];
+      resultMap[task.label][task.field].push({ prodNo: task.prodNo, displayNm, totalPrice });
+    });
+    await Promise.all(promises);
+    await sleep(100); // slight delay between batches
+  }
+
+  // Render results
+  progressArea.style.display = 'none';
+
+  let totalAvailable = 0;
+  let html = '';
+
+  for (const wk of weekends) {
+    const fieldResults = resultMap[wk.label];
+    html += `<div class="weekend-group"><h2>${wk.label}</h2>`;
+
+    if (!fieldResults || Object.keys(fieldResults).length === 0) {
+      html += `<p class="no-result">예약 가능한 자리가 없습니다.</p>`;
+    } else {
+      for (const [field, items] of Object.entries(fieldResults)) {
+        html += `<h3>${FIELD_LABELS[field] || field} (${field})</h3><div class="available-list">`;
+        for (const item of items) {
+          totalAvailable++;
+          const priceStr = (item.totalPrice / 10000).toFixed(0) + '만원';
+          html += `<span class="chip">${item.displayNm}<span class="price">${priceStr}</span></span>`;
+        }
+        html += `</div>`;
+      }
+    }
+    html += `</div>`;
+  }
+
+  resultsDiv.innerHTML = html;
+  summaryArea.innerHTML = `<div class="summary">총 ${totalAvailable}개의 예약 가능한 자리를 찾았습니다!</div>`;
+  btn.disabled = false;
+}
+</script>
+
+</body>
+</html>
