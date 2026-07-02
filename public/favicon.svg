@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 바인더 링 -->
+  <rect x="9" y="3" width="3" height="6" rx="1.5" fill="#312e81" />
+  <rect x="20" y="3" width="3" height="6" rx="1.5" fill="#312e81" />
+  <!-- 달력 본체 + 헤더(인디고) -->
+  <rect x="4" y="6" width="24" height="22" rx="4" fill="#4f46e5" />
+  <!-- 날짜 영역(흰색) -->
+  <rect x="6.5" y="13" width="19" height="12.5" rx="2" fill="#ffffff" />
+  <!-- 날짜 점 -->
+  <g fill="#c7d2fe">
+    <circle cx="11" cy="18" r="1.5" />
+    <circle cx="16" cy="18" r="1.5" />
+    <circle cx="21" cy="18" r="1.5" />
+    <circle cx="11" cy="22.5" r="1.5" />
+    <circle cx="21" cy="22.5" r="1.5" />
+  </g>
+  <!-- 강조된 날(에메랄드) -->
+  <circle cx="16" cy="22.5" r="1.5" fill="#10b981" />
+</svg>
