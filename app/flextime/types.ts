@@ -30,15 +30,14 @@ export interface FlexTimePolicy {
   coreTime: Partial<Record<Weekday, TimeRange>>;
 
   /**
-   * 휴게시간 규칙 (누적식 + 상한).
-   * intervalHours 마다 deductMinutes 씩 차감하되, 첫 구간(이 시간 이하)은 차감 없음.
-   * maxMinutes 로 차감 상한을 둔다.
-   * 예) interval=4, deduct=30, max=60 → 4h이하 0 / 4~8h 30분 / 8h초과 60분(상한)
+   * 휴게시간 규칙 (블록 완성 즉시 차감, 상한 없음).
+   * intervalHours 짜리 근무 블록을 채울 때마다 deductMinutes 를 통째로 차감하고,
+   * 다음 블록은 그 휴게가 끝난 뒤부터 다시 센다.
+   * 예) interval=4, deduct=30 → 체류 4h미만 0 / 4h~8h30m 30분 / ~13h 60분 / 그 이상 90분
    */
   breakRule: {
     intervalHours: number;
     deductMinutes: number;
-    maxMinutes: number;
   };
 
   /** 사용자가 출근 시각을 지정하지 않았을 때의 기본 출근 시각 (예: "08:00") */

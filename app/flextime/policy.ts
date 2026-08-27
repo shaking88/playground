@@ -19,14 +19,15 @@ export const companyPolicy: FlexTimePolicy = {
     5: { start: "10:00", end: "12:00" }, // 금
   },
 
-  // 휴게시간: 4시간당 30분, 상한 60분 (4h이하 0 / 4~8h 30분 / 8h초과 60분)
-  breakRule: { intervalHours: 4, deductMinutes: 30, maxMinutes: 60 },
+  // 휴게시간: 근무 4시간을 채울 때마다 30분 차감 (상한 없음)
+  // → 체류 4h미만 0 / 4h~8h30m 30분 / 8h30m~13h 60분 / 13h 초과 90분
+  breakRule: { intervalHours: 4, deductMinutes: 30 },
 
-  // 출근 시각 미지정 시 기본 08:00
-  defaultStartTime: "08:00",
+  // 출근 시각 미지정 시 기본 08:30
+  defaultStartTime: "08:30",
 
-  // 금요일은 항상 15:00 퇴근 (08:00 출근 시 6.5h)
-  mandatoryLeave: { 5: "15:00" },
+  // 강제 퇴근 요일 없음 (금요일도 다른 평일과 동일하게 시간 제한 없이 근무)
+  mandatoryLeave: {},
 
   // 공휴일 1일당 -8시간
   holidayDeductHours: 8,

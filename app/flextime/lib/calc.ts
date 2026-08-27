@@ -32,21 +32,20 @@ export function formatDuration(minutes: number): string {
 
 /**
  * 총 체류시간(gross, 분)에 대한 휴게 차감(분).
- * "근무 intervalHours 채움 → 휴게 deductMinutes 채움"을 반복하는 점진 충전식.
- * 근무가 한 구간(intervalHours)에 도달하기 전까지는 휴게 0, 도달 후 초과 체류분이
- * 먼저 휴게(최대 deductMinutes)를 채우고, 휴게가 다 차면 다시 근무로 잡힌다. maxMinutes 상한.
- * 예) interval=4, deduct=30, max=60
- *   240(4h)→0 / 241→1 / 270→30 / 271→30 / 540(8h+휴게1h)→60
+ * 회사 근태 시스템과 동일한 "블록 완성 즉시 차감" 방식.
+ * intervalHours 짜리 근무 블록을 하나 채울 때마다 deductMinutes 를 통째로 차감하고,
+ * 다음 블록은 그 휴게가 끝난 뒤부터 다시 센다. 상한은 없다.
+ *   블록 k 완성 시점(gross) = work + (k-1) × (work + deduct)
+ * 예) interval=4h, deduct=30m → 경계 240 / 510 / 780 / 1050 ...
+ *   239→0 / 240~509→30 / 510~779→60 / 780~1049→90
+ * 검증: 회사 2026-08 실적 15일 전건 일치 (예 8h46m→60m, 13h02m→90m)
  */
 export function breakForGross(grossMinutes: number, policy: FlexTimePolicy): number {
-  if (grossMinutes <= 0) return 0;
   const work = policy.breakRule.intervalHours * 60;
   const brk = policy.breakRule.deductMinutes;
-  const cycle = work + brk;
-  const full = Math.floor(grossMinutes / cycle);
-  const rem = grossMinutes % cycle;
-  const deduct = full * brk + Math.max(0, rem - work); // 근무 먼저 채우고 초과분이 휴게
-  return Math.min(deduct, policy.breakRule.maxMinutes);
+  if (grossMinutes < work) return 0;
+  const blocks = Math.floor((grossMinutes - work) / (work + brk)) + 1;
+  return blocks * brk;
 }
 
 /** 출근~퇴근(gross)에서 휴게를 뺀 실근무(net, 분) */
@@ -193,7 +192,7 @@ export function adjustedTargetMinutes(
 /**
  * 한 달의 계획표를 생성한다.
  * - 주말/공휴일/연차: 근무 없음
- * - 금요일: 강제 퇴근(고정)
+ * - policy.mandatoryLeave 요일: 강제 퇴근(고정) — 현재 지정된 요일 없음
  * - 사용자가 직접 수정(override)한 날: 그 시각으로 고정
  * - 나머지 근무/반차/반반차: 남은 목표를 30분 블록으로 자동 분배
  *   → override가 늘거나 줄면 나머지 날이 30분 단위로 자동 증차감됨
@@ -213,7 +212,7 @@ export function buildMonthlyPlan(
 
   const days: DayPlan[] = [];
   const flexIdx: number[] = []; // 자동 분배 대상(override 없는 근무/반차/반반차)
-  let fixedNetSum = 0; // 금요일 + 사용자가 고정한 날의 net 합
+  let fixedNetSum = 0; // 강제 퇴근일 + 사용자가 고정한 날의 net 합
   let annualDeductMin = 0; // 연차(종일)로 분배 목표에서 뺄 시간
 
   for (let d = 1; d <= total; d++) {
@@ -337,6 +336,29 @@ export function totalNetMinutes(days: DayPlan[], policy: FlexTimePolicy): number
     const hasBlock = day.type === "work" || day.type === "half" || day.type === "quarter";
     if (!hasBlock || !day.startTime || !day.endTime) return sum;
     return sum + netForDay(day.startTime, day.endTime, policy);
+  }, 0);
+}
+
+/**
+ * 지금까지 실제로 채운 근무(분) — "현재까지 총근무".
+ * - 지난 날: 계획된 출근~퇴근 그대로 집계
+ * - 오늘: 출근 시각 ~ 지금 시각까지만 집계 (출근 전이면 0, 계획 퇴근을 넘기면 계획 퇴근까지)
+ * - 앞으로 올 날: 집계하지 않음
+ * 휴게 차감은 각 날의 체류시간 기준으로 동일하게 적용한다.
+ */
+export function elapsedNetMinutes(
+  days: DayPlan[],
+  todayIso: string,
+  nowMinutes: number,
+  policy: FlexTimePolicy,
+): number {
+  return days.reduce((sum, day) => {
+    const hasBlock = day.type === "work" || day.type === "half" || day.type === "quarter";
+    if (!hasBlock || !day.startTime || !day.endTime || day.date > todayIso) return sum;
+    if (day.date < todayIso) return sum + netForDay(day.startTime, day.endTime, policy);
+    const start = toMinutes(day.startTime);
+    const until = Math.min(toMinutes(day.endTime), Math.max(start, nowMinutes));
+    return sum + netFromGross(until - start, policy);
   }, 0);
 }
 
