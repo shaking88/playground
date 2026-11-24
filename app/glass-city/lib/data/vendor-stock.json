@@ -1,0 +1,282 @@
+{
+  "_comment": "게임에서 직접 확인한 자판기 재고. 서버가 들고 있어 추출 스크립트로는 못 받는다. 초보 머리 판매기는 WS vendor-cycle, 편의점 판매대는 GET /api/offers/?character=N 응답에서 뽑았다. 손으로 관리한다.",
+  "observedAt": "2026-11-24",
+  "stock": {
+    "초보 머리 판매기": {
+      "region": "post99:capsule-vending",
+      "note": "머리 자판기실(페리도트). 좌우 두 자판기 합쳐 12종, 전부 10T. 같은 머리가 백화점에선 35T.",
+      "items": [
+        {
+          "style": 200008,
+          "name": "2002 기본 머리 8",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 200009,
+          "name": "2002 기본 머리 9",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 200010,
+          "name": "2002 기본 머리 10",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 200011,
+          "name": "2002 기본 머리 11",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 630,
+          "name": "사자 머리",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 123,
+          "name": "개 머리",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 147,
+          "name": "스마일 마크 머리",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 200012,
+          "name": "2002 기본 머리 12",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 200013,
+          "name": "2002 기본 머리 13",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 200032,
+          "name": "2002 기본 머리 32",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 205,
+          "name": "비디오 카메라 머리",
+          "kind": "head",
+          "price": 10
+        },
+        {
+          "style": 10022,
+          "name": "문어 머리",
+          "kind": "head",
+          "price": 10
+        }
+      ]
+    },
+    "편의점 판매대": {
+      "region": "convenience-front",
+      "note": "편의점 앞(#6). 백화점 장식류를 같은 값에 파는 잡화점. 나무상자는 여기 전용.",
+      "items": [
+        {
+          "style": 2504,
+          "name": "빈 종이",
+          "kind": "paper",
+          "price": 5
+        },
+        {
+          "style": 11551,
+          "name": "주사위",
+          "kind": "dice",
+          "price": 20
+        },
+        {
+          "style": 2124,
+          "name": "나무상자 · 6칸",
+          "kind": "container",
+          "price": 50
+        },
+        {
+          "style": 1035,
+          "name": "냄비 모자",
+          "kind": "accessory",
+          "price": 500
+        },
+        {
+          "style": 1039,
+          "name": "동그란 안경",
+          "kind": "accessory",
+          "price": 500
+        },
+        {
+          "style": 1086,
+          "name": "귀걸이",
+          "kind": "accessory",
+          "price": 500
+        },
+        {
+          "style": 1033,
+          "name": "꽃 머리핀",
+          "kind": "accessory",
+          "price": 1000
+        },
+        {
+          "style": 1108,
+          "name": "잠자리 안경",
+          "kind": "accessory",
+          "price": 1000
+        },
+        {
+          "style": 1111,
+          "name": "동그란 안경2",
+          "kind": "accessory",
+          "price": 1000
+        },
+        {
+          "style": 1007,
+          "name": "요리사 모자",
+          "kind": "accessory",
+          "price": 1500
+        },
+        {
+          "style": 1008,
+          "name": "헬멧",
+          "kind": "accessory",
+          "price": 1500
+        },
+        {
+          "style": 1109,
+          "name": "돋보기 안경",
+          "kind": "accessory",
+          "price": 1500
+        },
+        {
+          "style": 1092,
+          "name": "셜록 홈즈 모자",
+          "kind": "accessory",
+          "price": 2000
+        },
+        {
+          "style": 1110,
+          "name": "나비모양 안경",
+          "kind": "accessory",
+          "price": 2000
+        },
+        {
+          "style": 1004,
+          "name": "멕시코 모자",
+          "kind": "accessory",
+          "price": 2500
+        },
+        {
+          "style": 1013,
+          "name": "빨간 스카프",
+          "kind": "accessory",
+          "price": 2500
+        },
+        {
+          "style": 1074,
+          "name": "선글라스",
+          "kind": "accessory",
+          "price": 2500
+        },
+        {
+          "style": 1101,
+          "name": "눈사람 모자",
+          "kind": "accessory",
+          "price": 2500
+        },
+        {
+          "style": 4639,
+          "name": "간호원 모자",
+          "kind": "accessory",
+          "price": 2500
+        },
+        {
+          "style": 1014,
+          "name": "생선장식 모자",
+          "kind": "accessory",
+          "price": 4000
+        },
+        {
+          "style": 1010,
+          "name": "카우보이 모자",
+          "kind": "accessory",
+          "price": 4500
+        },
+        {
+          "style": 1012,
+          "name": "산타 할아버지 모자",
+          "kind": "accessory",
+          "price": 5000
+        },
+        {
+          "style": 1040,
+          "name": "리본 머리띠",
+          "kind": "accessory",
+          "price": 5000
+        },
+        {
+          "style": 1034,
+          "name": "왕관",
+          "kind": "accessory",
+          "price": 5500
+        },
+        {
+          "style": 1002,
+          "name": "삐에로 모자",
+          "kind": "accessory",
+          "price": 6500
+        },
+        {
+          "style": 1030,
+          "name": "포도모양 머리장식",
+          "kind": "accessory",
+          "price": 6500
+        },
+        {
+          "style": 1100,
+          "name": "마귀할멈 모자",
+          "kind": "accessory",
+          "price": 6500
+        },
+        {
+          "style": 1017,
+          "name": "마술사의 모자",
+          "kind": "accessory",
+          "price": 7000
+        },
+        {
+          "style": 1037,
+          "name": "붉은 장미 머리핀",
+          "kind": "accessory",
+          "price": 7000
+        },
+        {
+          "style": 1036,
+          "name": "하얀 장미 머리핀",
+          "kind": "accessory",
+          "price": 7500
+        },
+        {
+          "style": 4261,
+          "name": "마귀할멈 모자2",
+          "kind": "accessory",
+          "price": 7500
+        },
+        {
+          "style": 1032,
+          "name": "왕관",
+          "kind": "accessory",
+          "price": 8500
+        }
+      ]
+    }
+  }
+}

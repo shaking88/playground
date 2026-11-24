@@ -1,0 +1,507 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import styles from "./glass-city.module.css";
+import { layoutRegions, NODE_H, NODE_W } from "./lib/map-layout";
+import {
+  REGIONS,
+  VENDOR_SKUS,
+  facilityLabel,
+  imageFor,
+  kindLabel,
+  productForSku,
+  productsInRegion,
+  vendorStockUnknown,
+} from "./lib/game-data";
+import type { PlacedRegion } from "./lib/types";
+
+const PADDING = 60;
+
+/** 게임에서 누르는 방향키와 출구 방향을 맞춰 놓은 표. */
+const ARROW: Record<string, { glyph: string; tick: string; label: string }> = {
+  north: { glyph: "↑", tick: "tickNorth", label: "위" },
+  south: { glyph: "↓", tick: "tickSouth", label: "아래" },
+  west: { glyph: "←", tick: "tickWest", label: "왼쪽" },
+  east: { glyph: "→", tick: "tickEast", label: "오른쪽" },
+};
+
+const DPAD_ORDER = ["north", "west", "east", "south"] as const;
+
+/** 길을 그릴 때 상자 가운데에서 선을 뺀다. */
+function center(p: PlacedRegion, originX: number, originY: number) {
+  return { cx: p.x - originX + NODE_W / 2, cy: p.y - originY + NODE_H / 2 };
+}
+
+interface Point {
+  cx: number;
+  cy: number;
+}
+
+/** 화살촉이 상자에 파묻히지 않게 띄우는 간격. */
+const ARROW_GAP = 5;
+
+/** a 의 중심에서 b 쪽으로 갔을 때 a 상자 테두리와 만나는 점. */
+function edgeToward(a: Point, b: Point): Point {
+  const dx = b.cx - a.cx;
+  const dy = b.cy - a.cy;
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return a;
+
+  const t = Math.min(
+    Math.abs(dx) > 0.01 ? NODE_W / 2 / Math.abs(dx) : Infinity,
+    Math.abs(dy) > 0.01 ? NODE_H / 2 / Math.abs(dy) : Infinity,
+  );
+  const gap = ARROW_GAP / len;
+  return { cx: a.cx + dx * (t + gap), cy: a.cy + dy * (t + gap) };
+}
+
+/** 화살촉 색깔별로 하나씩 둔다. SVG 마커는 선 색을 물려받지 않는다. */
+const MARKERS = [
+  ["mk-plain", "#4a5170"],
+  ["mk-skew", "#7a5a3a"],
+  ["mk-door", "#d08c3c"],
+  ["mk-active", "#f0b429"],
+] as const;
+
+interface Props {
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+}
+
+export default function CityMap({ selectedId, onSelect }: Props) {
+  const [query, setQuery] = useState("");
+  const [zoom, setZoom] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const fitted = useRef(false);
+
+  // 배치 계산은 무겁다(약 130ms). 한 번만 하고 재사용한다.
+  const layout = useMemo(() => layoutRegions(REGIONS), []);
+
+  const originX = layout.bounds.minX - PADDING;
+  const originY = layout.bounds.minY - PADDING;
+  const width = layout.bounds.maxX - originX + NODE_W + PADDING;
+  const height = layout.bounds.maxY - originY + NODE_H + PADDING;
+
+  const placedById = useMemo(
+    () => new Map(layout.placed.map((p) => [p.region.id, p])),
+    [layout],
+  );
+
+  /**
+   * 그릴 길 목록.
+   *
+   * 대부분의 길은 양쪽에 출구가 하나씩 있는 왕복길이라 한 번만 그리고 화살촉을
+   * 양끝에 단다. 한쪽에만 출구가 있으면 그쪽으로만 화살촉을 단다.
+   */
+  const links = useMemo(() => {
+    const placedById = new Map(layout.placed.map((p) => [p.region.id, p]));
+    const hasExit = new Set(
+      layout.placed.flatMap((p) => p.region.exits.map((e) => `${p.region.id}>${e.to}`)),
+    );
+
+    return layout.placed.flatMap((p) =>
+      p.region.exits.flatMap((exit) => {
+        const target = placedById.get(exit.to);
+        if (!target) return [];
+
+        const twoWay = hasExit.has(`${exit.to}>${p.region.id}`);
+        // 왕복길은 두 번 나오니 한쪽에서만 그린다.
+        if (twoWay && p.region.id > exit.to) return [];
+
+        const a = center(p, originX, originY);
+        const b = center(target, originX, originY);
+
+        const step =
+          exit.direction === "east"
+            ? [1, 0]
+            : exit.direction === "west"
+              ? [-1, 0]
+              : exit.direction === "south"
+                ? [0, 1]
+                : exit.direction === "north"
+                  ? [0, -1]
+                  : null;
+
+        // 실제 지형에 순환로가 있어서 모든 방향을 그림으로 맞출 수는 없다.
+        // 어긋난 길은 따로 칠해 "그림 위치는 참고용" 임을 알린다.
+        const skewed =
+          step !== null &&
+          (step[0] !== 0
+            ? Math.sign(b.cx - a.cx) !== step[0]
+            : Math.sign(b.cy - a.cy) !== step[1]);
+
+        return [
+          {
+            key: `${p.region.id}-${exit.id}`,
+            from: p.region.id,
+            to: exit.to,
+            isDoor: exit.direction === "door",
+            twoWay,
+            skewed,
+            start: edgeToward(a, b),
+            end: edgeToward(b, a),
+          },
+        ];
+      }),
+    );
+  }, [layout, originX, originY]);
+
+  const matches = useMemo(() => {
+    const q = query.trim();
+    if (!q) return new Set<string>();
+    return new Set(
+      REGIONS.filter((r) => r.name?.includes(q) || r.id.includes(q)).map((r) => r.id),
+    );
+  }, [query]);
+
+  // 지도가 화면보다 한참 넓다. 처음 열 때 전체가 들어오도록 맞추고 가운데로 보낸다.
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (fitted.current || !box) return;
+    fitted.current = true;
+
+    const fit = Math.min(box.clientWidth / width, box.clientHeight / height);
+    const next = Math.max(0.3, Math.min(1, Number(fit.toFixed(2))));
+    setZoom(next);
+    box.scrollTo({
+      left: (width * next - box.clientWidth) / 2,
+      top: (height * next - box.clientHeight) / 2,
+    });
+  }, [width, height]);
+
+  // 고른 지역이 화면 밖이면 보이도록 스크롤한다.
+  useEffect(() => {
+    if (!selectedId) return;
+    const spot = placedById.get(selectedId);
+    const box = scrollRef.current;
+    if (!spot || !box) return;
+    box.scrollTo({
+      left: (spot.x - originX) * zoom - box.clientWidth / 2 + (NODE_W * zoom) / 2,
+      top: (spot.y - originY) * zoom - box.clientHeight / 2,
+      behavior: "smooth",
+    });
+  }, [selectedId, placedById, originX, originY, zoom]);
+
+  const selected = selectedId ? placedById.get(selectedId)?.region ?? null : null;
+  const selectedProducts = selected ? productsInRegion(selected) : [];
+  const neighbors = selected?.exits ?? [];
+
+  return (
+    <div className={styles.mapTab}>
+      <div className={styles.mapControls}>
+        <input
+          className={styles.search}
+          type="search"
+          placeholder="지역 이름 검색"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {query && (
+          <span className={styles.muted}>
+            {matches.size}곳 찾음
+          </span>
+        )}
+        <span className={styles.spacer} />
+        <div className={styles.zoomGroup}>
+          <button type="button" onClick={() => setZoom((z) => Math.max(0.3, z - 0.15))}>
+            −
+          </button>
+          <span>{Math.round(zoom * 100)}%</span>
+          <button type="button" onClick={() => setZoom((z) => Math.min(1.6, z + 0.15))}>
+            +
+          </button>
+        </div>
+      </div>
+
+      <p className={styles.legend}>
+        <span>
+          <b className={styles.legendTick}>← ↑ ↓ →</b> 그 방향으로 나가는 길
+        </span>
+        <span>
+          <b className={styles.legendPlain}>↔</b> 양쪽으로 오갈 수 있음
+        </span>
+        <span>
+          <b className={styles.legendDoor}>↔ 문</b> 문으로 드나드는 곳
+        </span>
+        <span>
+          <b className={styles.legendShop}>■</b> 가게·은행 있음
+        </span>
+        <span>
+          <b className={styles.legendSkew}>—</b> 그림 위치가 실제 방향과 어긋난 길
+        </span>
+      </p>
+
+      <div className={styles.mapSplit}>
+        <div className={styles.mapViewport} ref={scrollRef}>
+          <div
+            className={styles.mapCanvas}
+            style={{ width: width * zoom, height: height * zoom }}
+            hidden={zoom === 0}
+          >
+            <div
+              className={styles.mapInner}
+              style={{ width, height, transform: `scale(${zoom})` }}
+            >
+              <svg className={styles.mapLines} width={width} height={height}>
+                <defs>
+                  {MARKERS.map(([id, color]) => (
+                    <marker
+                      key={id}
+                      id={id}
+                      viewBox="0 0 10 10"
+                      refX="9"
+                      refY="5"
+                      markerWidth="5"
+                      markerHeight="5"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
+                    </marker>
+                  ))}
+                </defs>
+
+                {links.map((link) => {
+                  const active = selectedId === link.from || selectedId === link.to;
+                  const marker = active
+                    ? "mk-active"
+                    : link.isDoor
+                      ? "mk-door"
+                      : link.skewed
+                        ? "mk-skew"
+                        : "mk-plain";
+                  const cls = active
+                    ? styles.lineActive
+                    : link.isDoor
+                      ? styles.lineDoor
+                      : link.skewed
+                        ? styles.lineSkewed
+                        : styles.line;
+
+                  return (
+                    <g key={link.key}>
+                      <line
+                        x1={link.start.cx}
+                        y1={link.start.cy}
+                        x2={link.end.cx}
+                        y2={link.end.cy}
+                        className={cls}
+                        markerEnd={`url(#${marker})`}
+                        markerStart={link.twoWay ? `url(#${marker})` : undefined}
+                      />
+                      {link.isDoor && (
+                        <text
+                          x={(link.start.cx + link.end.cx) / 2}
+                          y={(link.start.cy + link.end.cy) / 2 - 3}
+                          className={styles.lineDoorMark}
+                        >
+                          문
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {layout.placed.map((p) => {
+                const hasShop = p.region.facilities.some(
+                  (f) => f.kind !== "elevator" && f.kind !== "mailbox",
+                );
+                const classes = [styles.node];
+                // evidence 는 옛 자료로 재구성한 지역이라 따로 구분해 둔다.
+                if (p.region.world === "evidence") classes.push(styles.nodeEvidence);
+                if (hasShop) classes.push(styles.nodeShop);
+                if (p.region.id === selectedId) classes.push(styles.nodeSelected);
+                if (matches.has(p.region.id)) classes.push(styles.nodeMatch);
+                return (
+                  <button
+                    type="button"
+                    key={p.region.id}
+                    className={classes.join(" ")}
+                    style={{
+                      left: p.x - originX,
+                      top: p.y - originY,
+                      width: NODE_W,
+                      height: NODE_H,
+                    }}
+                    onClick={() =>
+                      onSelect(p.region.id === selectedId ? null : p.region.id)
+                    }
+                  >
+                    {/* 어느 쪽으로 나갈 수 있는지 칸 테두리에 찍는다. 그림 위치가
+                        어긋나도 이 표시는 늘 실제 방향이다. */}
+                    {p.region.exits.map((exit) => {
+                      const arrow = ARROW[exit.direction];
+                      if (!arrow) return null;
+                      return (
+                        <span
+                          key={exit.id}
+                          className={`${styles.tick} ${styles[arrow.tick]}`}
+                          aria-hidden
+                        >
+                          {arrow.glyph}
+                        </span>
+                      );
+                    })}
+
+                    <span className={styles.nodeName}>{p.region.name ?? p.region.id}</span>
+
+                    {p.region.exits.some((e) => e.direction === "door") && (
+                      <span className={styles.doorMark}>문</span>
+                    )}
+                    {p.region.facilities.length > 0 && (
+                      <span className={styles.nodeBadge}>
+                        {p.region.facilities.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <aside className={styles.sidePanel}>
+          {!selected && (
+            <p className={styles.muted}>
+              지역을 누르면 거기 있는 시설과 파는 물건, 그리고 어느 방향으로 갈 수
+              있는지가 나옵니다.
+              <br />
+              <br />
+              화살표는 오갈 수 있는 길입니다. 양끝에 촉이 있으면 왕복, 한쪽만 있으면
+              일방통행이에요. 주황색은 문으로 드나드는 곳입니다.
+              <br />
+              <br />
+              칸 테두리의 ← ↑ ↓ → 가 게임에서 누를 방향입니다. 그림 위치가 어긋난
+              길(흐린 갈색)이 조금 있는데, 그럴 때도 테두리 화살표가 실제 방향입니다.
+            </p>
+          )}
+
+          {selected && (
+            <>
+              <h2 className={styles.panelTitle}>{selected.name ?? selected.id}</h2>
+              <p className={styles.panelMeta}>{selected.id}</p>
+
+              <h3 className={styles.panelHead}>어디로 갈 수 있나</h3>
+              <div className={styles.dpad}>
+                {DPAD_ORDER.map((dir) => {
+                  const exit = neighbors.find((e) => e.direction === dir);
+                  const arrow = ARROW[dir];
+                  return (
+                    <div key={dir} className={styles[`pad${dir}`]}>
+                      {exit ? (
+                        <button
+                          type="button"
+                          className={styles.padOn}
+                          onClick={() => onSelect(exit.to)}
+                        >
+                          <span className={styles.padArrow}>{arrow.glyph}</span>
+                          <span className={styles.padLabel}>{exit.label}</span>
+                        </button>
+                      ) : (
+                        <span className={styles.padOff}>{arrow.glyph}</span>
+                      )}
+                    </div>
+                  );
+                })}
+                <span className={styles.padHere}>현재 위치</span>
+              </div>
+
+              {neighbors
+                .filter((e) => e.direction === "door")
+                .map((exit) => (
+                  <button
+                    key={exit.id}
+                    type="button"
+                    className={styles.doorExit}
+                    onClick={() => onSelect(exit.to)}
+                  >
+                    <span className={styles.doorExitMark}>문</span>
+                    {exit.label}
+                  </button>
+                ))}
+
+              {selected.facilities.length > 0 && (
+                <>
+                  <h3 className={styles.panelHead}>
+                    시설 {selected.facilities.length}개
+                  </h3>
+                  <ul className={styles.facList}>
+                    {selected.facilities.map((f) => {
+                      const extra = VENDOR_SKUS[f.name];
+                      return (
+                        <li key={f.id} className={styles.facItem}>
+                          <div className={styles.facRow}>
+                            <span className={styles.facKind}>{facilityLabel(f.kind)}</span>
+                            {f.name}
+                          </div>
+                          {vendorStockUnknown(f) && (
+                            <p className={styles.facNote}>
+                              취급 품목이 공개 자료에 없습니다. 게임에서 직접 확인해야 해요.
+                            </p>
+                          )}
+                          {extra && !productsInRegion(selected).length && (
+                            <ul className={styles.skuList}>
+                              {extra.skus.map((sku) => {
+                                const p = productForSku(sku);
+                                return (
+                                  <li key={sku}>
+                                    {p ? (
+                                      <>
+                                        {p.name}
+                                        <span className={styles.pPrice}>
+                                          {p.price.toLocaleString()}T
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span className={styles.muted}>{sku} (이름 미상)</span>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+
+              {selectedProducts.length > 0 && (
+                <>
+                  <h3 className={styles.panelHead}>
+                    파는 물건 {selectedProducts.length}개
+                  </h3>
+                  <ul className={styles.productList}>
+                    {[...selectedProducts]
+                      .sort((a, b) => a.price - b.price)
+                      .map((p) => (
+                        <li key={`${p.machine}-${p.style}`}>
+                          {imageFor(p) ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              className={styles.thumbSmall}
+                              src={imageFor(p)!}
+                              alt=""
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span className={styles.thumbSmall} />
+                          )}
+                          <span className={styles.pName}>{p.name}</span>
+                          <span className={styles.pKind}>{kindLabel(p.kind)}</span>
+                          <span className={styles.pPrice}>
+                            {p.price.toLocaleString()}T
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

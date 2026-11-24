@@ -1,0 +1,49 @@
+{
+  "source": [
+    "/assets/index-_QhpD5oO.js",
+    "/assets/travel-nS7tZk05.js",
+    "/assets/panels-BCTIlFOC.js"
+  ],
+  "fetchedAt": "2026-11-24T05:48:31.235Z",
+  "vendors": {
+    "겨울 소품 자판기": {
+      "kind": "shop",
+      "skus": [
+        "116-1012",
+        "116-1101",
+        "container-ice-chest"
+      ]
+    },
+    "생활용품 판매대": {
+      "kind": "shop",
+      "skus": [
+        "paper",
+        "paper-binder",
+        "dice",
+        "object-dumbbell",
+        "object-bouquet",
+        "object-rose",
+        "object-teddy-bear",
+        "object-chick-doll",
+        "object-robot-doll",
+        "object-fan"
+      ]
+    }
+  },
+  "itemDefs": {
+    "object-balloon": {
+      "sku": "object-balloon",
+      "kind": "object",
+      "name": "풍선",
+      "price": 10000,
+      "itemType": "902-401035"
+    },
+    "container-ice-chest": {
+      "sku": "container-ice-chest",
+      "kind": "container",
+      "name": "얼음 상자",
+      "price": 50,
+      "itemType": "901-431"
+    }
+  }
+}
