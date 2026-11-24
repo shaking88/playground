@@ -37,9 +37,11 @@ function compare(a: CatalogItem, b: CatalogItem, sort: SortKey): number {
 
 interface Props {
   onGoToRegion: (regionId: string) => void;
+  cart: Set<string>;
+  onToggleCart: (key: string) => void;
 }
 
-export default function ItemBrowser({ onGoToRegion }: Props) {
+export default function ItemBrowser({ onGoToRegion, cart, onToggleCart }: Props) {
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<string[]>([]);
   const [shop, setShop] = useState("");
@@ -210,6 +212,7 @@ export default function ItemBrowser({ onGoToRegion }: Props) {
               <th className={styles.numCol}>최저가</th>
               <th>파는 곳</th>
               <th>그 외 정보</th>
+              <th className={styles.cartCol} />
             </tr>
           </thead>
           <tbody>
@@ -291,6 +294,18 @@ export default function ItemBrowser({ onGoToRegion }: Props) {
                     <span className={styles.sprayTag} title="스프레이로 색을 바꿀 수 있어요">
                       스프레이로 색 변경 가능
                     </span>
+                  )}
+                </td>
+                <td className={styles.cartCol}>
+                  {!item.notSold && (
+                    <button
+                      type="button"
+                      className={cart.has(item.key) ? styles.cartBtnOn : styles.cartBtn}
+                      onClick={() => onToggleCart(item.key)}
+                      aria-label={cart.has(item.key) ? "장바구니에서 빼기" : "장바구니에 담기"}
+                    >
+                      {cart.has(item.key) ? "담김" : "담기"}
+                    </button>
                   )}
                 </td>
               </tr>

@@ -13,6 +13,7 @@ import {
   productsInRegion,
   vendorStockUnknown,
 } from "./lib/game-data";
+import { DIR_ARROW, SELECTABLE_REGIONS, findPath } from "./lib/pathfind";
 import type { PlacedRegion } from "./lib/types";
 
 const PADDING = 60;
@@ -71,8 +72,15 @@ interface Props {
 export default function CityMap({ selectedId, onSelect }: Props) {
   const [query, setQuery] = useState("");
   const [zoom, setZoom] = useState(0);
+  const [destId, setDestId] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
+
+  // 고른 지역에서 목적지까지 가는 길.
+  const route = useMemo(() => {
+    if (!selectedId || !destId || selectedId === destId) return null;
+    return findPath(selectedId, destId);
+  }, [selectedId, destId]);
 
   // 배치 계산은 무겁다(약 130ms). 한 번만 하고 재사용한다.
   const layout = useMemo(() => layoutRegions(REGIONS), []);
@@ -169,6 +177,96 @@ export default function CityMap({ selectedId, onSelect }: Props) {
     });
   }, [width, height]);
 
+  // 스페이스+드래그로 지도를 끌어 옮기고, Ctrl+휠로 커서 기준 확대·축소한다.
+  const zoomRef = useRef(zoom);
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+
+    let spaceHeld = false;
+    let panning = false;
+    let last = { x: 0, y: 0 };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      // 입력칸에 쓰는 중이면 스페이스는 그대로 둔다.
+      const el = document.activeElement;
+      if (el && (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA"))
+        return;
+      if (e.code === "Space") {
+        spaceHeld = true;
+        box.style.cursor = "grab";
+        e.preventDefault();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        spaceHeld = false;
+        panning = false;
+        box.style.cursor = "";
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (!spaceHeld) return;
+      panning = true;
+      last = { x: e.clientX, y: e.clientY };
+      box.style.cursor = "grabbing";
+      box.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!panning) return;
+      box.scrollLeft -= e.clientX - last.x;
+      box.scrollTop -= e.clientY - last.y;
+      last = { x: e.clientX, y: e.clientY };
+    };
+    const onPointerUp = () => {
+      if (panning) {
+        panning = false;
+        box.style.cursor = spaceHeld ? "grab" : "";
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return; // Ctrl 없이는 보통 스크롤
+      e.preventDefault();
+      const prev = zoomRef.current;
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const next = Math.max(0.2, Math.min(1.8, Number((prev * factor).toFixed(3))));
+      if (next === prev) return;
+
+      // 커서 아래 지점이 제자리에 있도록 스크롤을 맞춘다.
+      const rect = box.getBoundingClientRect();
+      const cx = e.clientX - rect.left + box.scrollLeft;
+      const cy = e.clientY - rect.top + box.scrollTop;
+      const ratio = next / prev;
+      setZoom(next);
+      requestAnimationFrame(() => {
+        box.scrollLeft = cx * ratio - (e.clientX - rect.left);
+        box.scrollTop = cy * ratio - (e.clientY - rect.top);
+      });
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    box.addEventListener("pointerdown", onPointerDown);
+    box.addEventListener("pointermove", onPointerMove);
+    box.addEventListener("pointerup", onPointerUp);
+    box.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      box.removeEventListener("pointerdown", onPointerDown);
+      box.removeEventListener("pointermove", onPointerMove);
+      box.removeEventListener("pointerup", onPointerUp);
+      box.removeEventListener("wheel", onWheel);
+    };
+  }, []);
+
   // 고른 지역이 화면 밖이면 보이도록 스크롤한다.
   useEffect(() => {
     if (!selectedId) return;
@@ -202,6 +300,7 @@ export default function CityMap({ selectedId, onSelect }: Props) {
           </span>
         )}
         <span className={styles.spacer} />
+        <span className={styles.mapHint}>스페이스+드래그 이동 · Ctrl+휠 확대</span>
         <div className={styles.zoomGroup}>
           <button type="button" onClick={() => setZoom((z) => Math.max(0.3, z - 0.15))}>
             −
@@ -380,6 +479,45 @@ export default function CityMap({ selectedId, onSelect }: Props) {
             <>
               <h2 className={styles.panelTitle}>{selected.name ?? selected.id}</h2>
               <p className={styles.panelMeta}>{selected.id}</p>
+
+              <h3 className={styles.panelHead}>길찾기</h3>
+              <select
+                className={styles.destSelect}
+                value={destId}
+                onChange={(e) => setDestId(e.target.value)}
+              >
+                <option value="">여기서 어디로 갈까요?</option>
+                {SELECTABLE_REGIONS.filter((r) => r.id !== selected.id).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+
+              {route && route.length > 0 && (
+                <div className={styles.routeBox}>
+                  <p className={styles.routeKeys}>
+                    {route.map((s) => DIR_ARROW[s.direction]).join(" ")}
+                    <span className={styles.routeCount}>{route.length}걸음</span>
+                  </p>
+                  <ol className={styles.routeSteps}>
+                    {route.map((s, i) => (
+                      <li key={`${s.to}-${i}`}>
+                        <span className={styles.routeArrow}>{DIR_ARROW[s.direction]}</span>
+                        <button type="button" onClick={() => onSelect(s.to)}>
+                          {s.toName}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+              {route && route.length === 0 && (
+                <p className={styles.muted}>같은 곳이에요.</p>
+              )}
+              {destId && route === null && (
+                <p className={styles.muted}>걸어서 닿는 길을 못 찾았어요.</p>
+              )}
 
               <h3 className={styles.panelHead}>어디로 갈 수 있나</h3>
               <div className={styles.dpad}>

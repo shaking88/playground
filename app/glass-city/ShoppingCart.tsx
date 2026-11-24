@@ -1,0 +1,168 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import styles from "./glass-city.module.css";
+import { kindLabel } from "./lib/game-data";
+import { buildPlan } from "./lib/plan";
+import { DIR_ARROW, SELECTABLE_REGIONS } from "./lib/pathfind";
+
+interface Props {
+  cart: string[];
+  onRemove: (key: string) => void;
+  onClear: () => void;
+  onGoToRegion: (regionId: string) => void;
+  onBrowse?: () => void;
+  /** 코디 탭 안에 함께 놓일 때. 빈 상태를 작게 보여준다. */
+  embedded?: boolean;
+}
+
+export default function ShoppingCart({
+  cart,
+  onRemove,
+  onClear,
+  onGoToRegion,
+  onBrowse,
+  embedded,
+}: Props) {
+  const [startId, setStartId] = useState("");
+
+  const plan = useMemo(() => buildPlan(cart, startId || undefined), [cart, startId]);
+
+  if (cart.length === 0) {
+    return (
+      <div className={embedded ? styles.cartEmptyEmbed : styles.emptyState}>
+        <p className={styles.emptyTitle}>장바구니가 비어 있어요</p>
+        <p className={styles.emptySub}>
+          아이템 탭에서 담거나, 왼쪽에서 코디를 맞춰 담으면 최저가와 동선을 계산해 드려요.
+        </p>
+        {onBrowse && (
+          <button type="button" className={styles.primaryBtn} onClick={onBrowse}>
+            아이템 보러 가기
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={embedded ? styles.cartEmbed : styles.cartTab}>
+      <section className={styles.cartMain}>
+        <div className={styles.cartHead}>
+          <h2 className={styles.sectionTitle}>장바구니 {cart.length}개</h2>
+          <button type="button" className={styles.ghostBtn} onClick={onClear}>
+            비우기
+          </button>
+        </div>
+
+        <ul className={styles.cartList}>
+          {plan.lines.map(({ item, seller, price }) => (
+            <li key={item.key} className={styles.cartItem}>
+              <span className={styles.cartThumb}>
+                {item.swatch ? (
+                  <span className={styles.swatch} style={{ background: item.swatch }} />
+                ) : item.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className={styles.thumb} src={item.image} alt="" loading="lazy" />
+                ) : null}
+              </span>
+              <span className={styles.cartName}>
+                {item.name}
+                <span className={styles.cartKind}>{kindLabel(item.kind)}</span>
+              </span>
+              <span className={styles.cartWhere}>
+                {seller?.region ? (
+                  <button
+                    type="button"
+                    className={styles.link}
+                    onClick={() => onGoToRegion(seller.region!.id)}
+                  >
+                    {seller.machine} · {seller.region.name ?? seller.region.id}
+                  </button>
+                ) : (
+                  <span className={styles.muted}>살 수 있는 곳 미상</span>
+                )}
+              </span>
+              <span className={styles.cartPrice}>
+                {price !== null ? `${price.toLocaleString()}T` : "미상"}
+              </span>
+              <button
+                type="button"
+                className={styles.cartRemove}
+                aria-label="빼기"
+                onClick={() => onRemove(item.key)}
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <aside className={styles.cartSide}>
+        <div className={styles.totalCard}>
+          <span className={styles.totalLabel}>최저가 합계</span>
+          <span className={styles.totalValue}>{plan.total.toLocaleString()}T</span>
+          {(plan.unknownCount > 0 || plan.unbuyableCount > 0) && (
+            <p className={styles.totalNote}>
+              {plan.unknownCount > 0 && `가격 미상 ${plan.unknownCount}개`}
+              {plan.unknownCount > 0 && plan.unbuyableCount > 0 && " · "}
+              {plan.unbuyableCount > 0 && `살 곳 미상 ${plan.unbuyableCount}개`}
+            </p>
+          )}
+        </div>
+
+        <h3 className={styles.sideTitle}>쇼핑 동선</h3>
+        <label className={styles.startRow}>
+          출발
+          <select value={startId} onChange={(e) => setStartId(e.target.value)}>
+            <option value="">자동(가까운 곳부터)</option>
+            {SELECTABLE_REGIONS.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {plan.stops.length === 0 ? (
+          <p className={styles.muted}>들를 곳이 없어요.</p>
+        ) : (
+          <ol className={styles.routeStops}>
+            {plan.stops.map((stop, i) => (
+              <li key={stop.regionId} className={styles.routeStop}>
+                {i > 0 && plan.legs[i - 1] && (
+                  <div className={styles.routeLeg}>
+                    {plan.legs[i - 1].steps.map((s) => DIR_ARROW[s.direction]).join(" ")}
+                    <span className={styles.routeLegCount}>
+                      {plan.legs[i - 1].steps.length}걸음
+                    </span>
+                  </div>
+                )}
+                <div className={styles.routeStopHead}>
+                  <span className={styles.routeStopNo}>{i + 1}</span>
+                  <button
+                    type="button"
+                    className={styles.link}
+                    onClick={() => onGoToRegion(stop.regionId)}
+                  >
+                    {stop.regionName}
+                  </button>
+                </div>
+                <ul className={styles.routeStopItems}>
+                  {stop.lines.map((l) => (
+                    <li key={l.item.key}>
+                      {l.item.name}
+                      <span className={styles.dim}>
+                        {l.price !== null ? ` ${l.price.toLocaleString()}T` : " 미상"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        )}
+      </aside>
+    </div>
+  );
+}
