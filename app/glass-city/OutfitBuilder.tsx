@@ -5,9 +5,17 @@ import styles from "./glass-city.module.css";
 import AvatarCanvas from "./AvatarCanvas";
 import ItemCombobox from "./ItemCombobox";
 import ShoppingCart from "./ShoppingCart";
-import { ALL_ITEMS, HAIR_SPRAYS } from "./lib/game-data";
+import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS } from "./lib/game-data";
 import type { CatalogItem } from "./lib/game-data";
 import { headSupportsSpray, isHoldable, partCoords } from "./lib/avatar";
+import type { BodyPart } from "./lib/avatar";
+
+// 몸 스프레이로 칠할 수 있는 세 부위.
+const BODY_SPRAY_PARTS: { part: BodyPart; label: string }[] = [
+  { part: "top", label: "상의" },
+  { part: "bottom", label: "하의" },
+  { part: "skin", label: "피부" },
+];
 
 interface Slot {
   key: string;
@@ -62,6 +70,7 @@ export default function OutfitBuilder({
 }: Props) {
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [hairSprayIdx, setHairSprayIdx] = useState<number | null>(null);
+  const [bodySprayIdx, setBodySprayIdx] = useState<Partial<Record<BodyPart, number>>>({});
 
   const chosen = useMemo(
     () =>
@@ -84,6 +93,15 @@ export default function OutfitBuilder({
   const headPart = headItem ? partCoords(headItem) : null;
   const canSprayHair = headPart ? headSupportsSpray(headPart.classNumber, headPart.style) : false;
   const hairSpray = hairSprayIdx !== null ? HAIR_SPRAYS[hairSprayIdx]?.colorMap ?? null : null;
+
+  // 고른 부위별 몸 스프레이 색을 렌더러가 쓰는 형태로 모은다.
+  const bodySprays: Partial<Record<BodyPart, number[]>> = {};
+  for (const { part } of BODY_SPRAY_PARTS) {
+    const idx = bodySprayIdx[part];
+    const cm = idx != null ? BODY_SPRAYS[idx]?.colorMap : null;
+    if (cm) bodySprays[part] = cm;
+  }
+
   const accessoryItems = chosen
     .filter((c) => c.item && c.slot.kinds !== "held" && c.slot.kinds.includes("accessory"))
     .map((c) => c.item!) as (typeof ALL_ITEMS)[number][];
@@ -149,6 +167,36 @@ export default function OutfitBuilder({
           </div>
         )}
 
+        {bodyItem && (
+          <div className={styles.bodySprayBox}>
+            {BODY_SPRAY_PARTS.map(({ part, label }) => (
+              <div key={part} className={styles.sprayRow}>
+                <span className={styles.slotLabel}>{label}색</span>
+                <div className={styles.spraySwatches}>
+                  <button
+                    type="button"
+                    className={bodySprayIdx[part] == null ? styles.sprayNoneOn : styles.sprayNone}
+                    onClick={() => setBodySprayIdx((p) => ({ ...p, [part]: undefined }))}
+                    title="스프레이 안 함"
+                  >
+                    기본
+                  </button>
+                  {BODY_SPRAYS.map((sp, i) => (
+                    <button
+                      type="button"
+                      key={sp.name}
+                      className={i === bodySprayIdx[part] ? styles.spraySwatchOn : styles.spraySwatch}
+                      style={{ background: sp.swatch ?? "#888" }}
+                      onClick={() => setBodySprayIdx((p) => ({ ...p, [part]: i }))}
+                      title={`${sp.name} · ${sp.price}T`}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <h3 className={styles.sideTitle}>아바타 미리보기</h3>
         <AvatarCanvas
           head={headItem}
@@ -156,6 +204,7 @@ export default function OutfitBuilder({
           accessories={accessoryItems}
           held={handItem}
           hairSpray={canSprayHair ? hairSpray : null}
+          bodySprays={bodyItem ? bodySprays : null}
         />
 
         {hasAny && (

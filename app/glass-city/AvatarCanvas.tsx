@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./glass-city.module.css";
 import type { CatalogItem } from "./lib/game-data";
 import { accessoryHeadSlot, partCoords, renderAvatar } from "./lib/avatar";
-import type { RenderAccessory } from "./lib/avatar";
+import type { BodyPart, RenderAccessory } from "./lib/avatar";
 
 interface Props {
   head: CatalogItem | null;
@@ -12,10 +12,11 @@ interface Props {
   accessories: CatalogItem[];
   held: CatalogItem | null;
   hairSpray: number[] | null;
+  bodySprays: Partial<Record<BodyPart, number[]>> | null;
 }
 
 /** 고른 머리·몸·장식·손 아이템을 실제 게임 스프라이트로 겹쳐 정면 아바타로 그린다. */
-export default function AvatarCanvas({ head, body, accessories, held, hairSpray }: Props) {
+export default function AvatarCanvas({ head, body, accessories, held, hairSpray, bodySprays }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
@@ -34,6 +35,11 @@ export default function AvatarCanvas({ head, body, accessories, held, hairSpray 
   const bodyKey = bodyCoords ? `b${bodyCoords.classNumber}:${bodyCoords.style}` : "";
   const heldKey = heldCoords ? `x${heldCoords.style}` : "";
   const sprayKey = hairSpray ? hairSpray.join(".") : "";
+  const bodySprayKey = bodySprays
+    ? (["skin", "top", "bottom"] as BodyPart[])
+        .map((p) => `${p}:${bodySprays[p]?.join(".") ?? ""}`)
+        .join("|")
+    : "";
   const accKey = accParts.map((a) => `${a.classNumber}:${a.style}:${a.headSlot}`).join(",");
 
   useEffect(() => {
@@ -54,6 +60,7 @@ export default function AvatarCanvas({ head, body, accessories, held, hairSpray 
       accessories: accParts,
       held: heldCoords,
       hairSpray,
+      bodySprays,
       scale: 1,
     })
       .then((r) => {
@@ -67,7 +74,7 @@ export default function AvatarCanvas({ head, body, accessories, held, hairSpray 
     };
     // 좌표 문자열이 바뀔 때만 다시 그린다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headKey, bodyKey, accKey, heldKey, sprayKey]);
+  }, [headKey, bodyKey, accKey, heldKey, sprayKey, bodySprayKey]);
 
   const empty = !headCoords && !bodyCoords;
 

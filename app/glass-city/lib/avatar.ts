@@ -131,6 +131,15 @@ function resolve(kind: "head" | "body", classNumber: number, style: number): Rig
 /** 머리카락 슬롯(표준 머리 팔레트에서 10~14가 머리카락, 0~9 피부, 15 외곽선). */
 const HAIR_SLOTS = new Set([10, 11, 12, 13, 14]);
 
+/** 몸 팔레트 부위별 슬롯(0~4 하의, 5~9 피부, 10~14 상의). */
+const BODY_PART_SLOTS = {
+  bottom: [0, 1, 2, 3, 4],
+  skin: [5, 6, 7, 8, 9],
+  top: [10, 11, 12, 13, 14],
+} as const;
+
+export type BodyPart = keyof typeof BODY_PART_SLOTS;
+
 /**
  * 이 머리가 스프레이 색을 입힐 수 있는지(리컬러 마스크가 있는지).
  *
@@ -204,6 +213,69 @@ async function loadPart(entry: RigEntry, hairSpray?: number[] | null): Promise<L
   return { rig, atlas };
 }
 
+/**
+ * 마스크 없이 색-매칭으로 부위를 칠한다(몸 전용).
+ *
+ * 몸은 리컬러 마스크가 없다. 대신 각 픽셀을 기본 팔레트 색 중 가장 가까운 것에
+ * 맞춰 어느 슬롯(=부위)인지 알아내고, 목표 부위면 명암을 보존한 채 칠한다. 상의·하의·
+ * 피부가 서로 다른 색 계열이라 이 방법으로 충분히 갈린다.
+ */
+const MATCH_MAX_DIST = 2600; // 팔레트 색과 너무 멀면(경계 번짐) 건드리지 않는다
+
+async function loadBody(
+  entry: RigEntry,
+  sprays: Partial<Record<BodyPart, number[]>>,
+): Promise<Loaded> {
+  const [rig, atlas] = await Promise.all([loadRig(entry.metadata), loadImg(src(entry.atlas))]);
+  const parts = Object.entries(sprays).filter(([, cm]) => cm) as [BodyPart, number[]][];
+  if (parts.length === 0) return { rig, atlas };
+
+  // 슬롯 → 목표 colorMap
+  const target = new Map<number, number[]>();
+  for (const [part, cm] of parts) for (const slot of BODY_PART_SLOTS[part]) target.set(slot, cm);
+
+  const defs = entry.defaults;
+  const w = atlas.width;
+  const h = atlas.height;
+  const cv = document.createElement("canvas");
+  cv.width = w;
+  cv.height = h;
+  const cx = cv.getContext("2d")!;
+  cx.imageSmoothingEnabled = false;
+  cx.drawImage(atlas, 0, 0);
+  const img = cx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+  for (let o = 0; o < d.length; o += 4) {
+    if (!d[o + 3]) continue;
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < defs.length; i += 1) {
+      const c = defs[i];
+      const dr = d[o] - ((c >>> 16) & 255);
+      const dg = d[o + 1] - ((c >>> 8) & 255);
+      const db = d[o + 2] - (c & 255);
+      const dist = dr * dr + dg * dg + db * db;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    const cm = target.get(best);
+    if (!cm || bestDist > MATCH_MAX_DIST) continue;
+    const c = cm[best];
+    if (c == null) continue;
+    const l = defs[best];
+    const ratio = lum(d[o], d[o + 1], d[o + 2]) / Math.max(1, lum(l >>> 16, (l >>> 8) & 255, l & 255));
+    d[o] = Math.min(255, Math.round(((c >>> 16) & 255) * ratio));
+    d[o + 1] = Math.min(255, Math.round(((c >>> 8) & 255) * ratio));
+    d[o + 2] = Math.min(255, Math.round((c & 255) * ratio));
+  }
+  cx.putImageData(img, 0, 0);
+  return { rig, atlas: cv };
+}
+
 /** 손 아이템은 아틀라스 경로가 레지스트리가 아니라 리그 JSON 안에 있다. */
 async function loadHeld(metadata: string): Promise<Loaded | null> {
   const rig = await loadRig(metadata);
@@ -263,6 +335,8 @@ export interface RenderOptions {
   held?: { style: number } | null;
   /** 머리용 스프레이 색(colorMap 16개). 마스크 있는 머리면 머리카락에 입힌다. */
   hairSpray?: number[] | null;
+  /** 몸 부위별 스프레이 색(상의·하의·피부). 색-매칭으로 칠한다. */
+  bodySprays?: Partial<Record<BodyPart, number[]>> | null;
   scale?: number;
 }
 
@@ -299,8 +373,9 @@ export async function renderAvatar(
 
   const heldMeta = opts.held ? HELD[String(opts.held.style)]?.metadata : undefined;
 
+  const bodySprays = opts.bodySprays ?? {};
   const [body, head, held, ...accs] = await Promise.all([
-    bodyEntry ? loadPart(bodyEntry) : Promise.resolve(null),
+    bodyEntry ? loadBody(bodyEntry, bodySprays) : Promise.resolve(null),
     headEntry ? loadPart(headEntry, opts.hairSpray) : Promise.resolve(null),
     heldMeta ? loadHeld(heldMeta) : Promise.resolve(null),
     ...accEntries.map((x) => loadPart(x.entry!)),

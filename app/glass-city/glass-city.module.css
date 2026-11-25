@@ -1479,6 +1479,18 @@
   gap: 5px;
 }
 
+/* 몸 스프레이: 상의·하의·피부 세 줄을 한 묶음으로 */
+.bodySprayBox {
+  margin-top: 4px;
+}
+.bodySprayBox .sprayRow {
+  padding: 8px 0;
+  margin-top: 0;
+}
+.bodySprayBox .sprayRow + .sprayRow {
+  border-top: 1px dashed var(--border);
+}
+
 .spraySwatch,
 .spraySwatchOn {
   width: 22px;
