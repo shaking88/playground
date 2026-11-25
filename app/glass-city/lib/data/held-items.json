@@ -1,0 +1,76 @@
+{
+ "items": {
+  "2504": {
+   "classNumber": 122,
+   "metadata": "/data/attachment-rigs/item-122-2504.json"
+  },
+  "11551": {
+   "classNumber": 300,
+   "metadata": "/data/attachment-rigs/item-300-11551.json"
+  },
+  "11051": {
+   "classNumber": 122,
+   "metadata": "/data/attachment-rigs/item-122-11051.json"
+  },
+  "3213": {
+   "classNumber": 156,
+   "metadata": "/data/attachment-rigs/item-156-3213.json"
+  },
+  "3301": {
+   "classNumber": 156,
+   "metadata": "/data/attachment-rigs/item-156-3301.json"
+  },
+  "4094": {
+   "classNumber": 156,
+   "metadata": "/data/attachment-rigs/item-156-4094.json"
+  },
+  "4850": {
+   "classNumber": 156,
+   "metadata": "/data/attachment-rigs/item-156-4850.json"
+  },
+  "11502": {
+   "classNumber": 156,
+   "metadata": "/data/attachment-rigs/item-156-11502.json"
+  },
+  "11503": {
+   "classNumber": 156,
+   "metadata": "/data/attachment-rigs/item-156-11503.json"
+  },
+  "20036": {
+   "classNumber": 156,
+   "metadata": "/data/attachment-rigs/item-156-20036.json"
+  },
+  "2124": {
+   "classNumber": 128,
+   "metadata": "/data/attachment-rigs/item-128-2124.json"
+  },
+  "2121": {
+   "classNumber": 128,
+   "metadata": "/data/attachment-rigs/item-128-2121.json"
+  },
+  "2125": {
+   "classNumber": 128,
+   "metadata": "/data/attachment-rigs/item-128-2125.json"
+  },
+  "2129": {
+   "classNumber": 128,
+   "metadata": "/data/attachment-rigs/item-128-2129.json"
+  },
+  "2132": {
+   "classNumber": 128,
+   "metadata": "/data/attachment-rigs/item-128-2132.json"
+  },
+  "2134": {
+   "classNumber": 128,
+   "metadata": "/data/attachment-rigs/item-128-2134.json"
+  },
+  "4613": {
+   "classNumber": 128,
+   "metadata": "/data/attachment-rigs/item-128-4613.json"
+  },
+  "401035": {
+   "classNumber": 902,
+   "metadata": "/data/balloon-rig.json"
+  }
+ }
+}

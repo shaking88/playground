@@ -10,15 +10,17 @@ interface Props {
   head: CatalogItem | null;
   body: CatalogItem | null;
   accessories: CatalogItem[];
+  held: CatalogItem | null;
 }
 
-/** 고른 머리·몸·장식을 실제 게임 스프라이트로 겹쳐 정면 아바타로 그린다. */
-export default function AvatarCanvas({ head, body, accessories }: Props) {
+/** 고른 머리·몸·장식·손 아이템을 실제 게임 스프라이트로 겹쳐 정면 아바타로 그린다. */
+export default function AvatarCanvas({ head, body, accessories, held }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
   const headCoords = head ? partCoords(head) : null;
   const bodyCoords = body ? partCoords(body) : null;
+  const heldCoords = held ? partCoords(held) : null;
 
   const accParts: RenderAccessory[] = accessories
     .map((item) => {
@@ -29,6 +31,7 @@ export default function AvatarCanvas({ head, body, accessories }: Props) {
 
   const headKey = headCoords ? `h${headCoords.classNumber}:${headCoords.style}` : "";
   const bodyKey = bodyCoords ? `b${bodyCoords.classNumber}:${bodyCoords.style}` : "";
+  const heldKey = heldCoords ? `x${heldCoords.style}` : "";
   const accKey = accParts.map((a) => `${a.classNumber}:${a.style}:${a.headSlot}`).join(",");
 
   useEffect(() => {
@@ -43,7 +46,13 @@ export default function AvatarCanvas({ head, body, accessories }: Props) {
 
     let cancelled = false;
     setStatus("loading");
-    renderAvatar(canvas, { head: headCoords, body: bodyCoords, accessories: accParts, scale: 1 })
+    renderAvatar(canvas, {
+      head: headCoords,
+      body: bodyCoords,
+      accessories: accParts,
+      held: heldCoords,
+      scale: 1,
+    })
       .then((r) => {
         if (!cancelled) setStatus(r.ok ? "done" : "error");
       })
@@ -55,7 +64,7 @@ export default function AvatarCanvas({ head, body, accessories }: Props) {
     };
     // 좌표 문자열이 바뀔 때만 다시 그린다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headKey, bodyKey, accKey]);
+  }, [headKey, bodyKey, accKey, heldKey]);
 
   const empty = !headCoords && !bodyCoords;
 

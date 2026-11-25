@@ -1,6 +1,15 @@
 import rigRegistry from "./data/rig-registry.json";
 import accessorySlots from "./data/accessory-slots.json";
+import heldItems from "./data/held-items.json";
 import type { CatalogItem } from "./game-data";
+
+const HELD = (heldItems.items ?? {}) as Record<string, { classNumber: number; metadata: string }>;
+
+/** 손에 들 수 있는 아이템인지(물건·수납·종이·주사위). */
+export function isHoldable(item: CatalogItem): boolean {
+  const m = /^(?:\d+|bundle|stock):(\d+):/.exec(item.key);
+  return m !== null && HELD[m[1]] !== undefined;
+}
 
 const KNOWN_SLOTS = (accessorySlots.known ?? {}) as Record<
   string,
@@ -82,6 +91,7 @@ interface Rig {
   cels: Cel[];
   poses: Pose[];
   states: { name: string; poses: number[] }[];
+  atlas?: string; // 손 아이템 리그는 아틀라스 경로를 안에 들고 있다
 }
 
 const SLOT_FLAG = 65535; // frame 값이 이것이면 자식이 붙는 슬롯
@@ -125,6 +135,14 @@ interface Loaded {
 
 async function loadPart(entry: RigEntry): Promise<Loaded> {
   const [rig, atlas] = await Promise.all([loadRig(entry.metadata), loadImg(src(entry.atlas))]);
+  return { rig, atlas };
+}
+
+/** 손 아이템은 아틀라스 경로가 레지스트리가 아니라 리그 JSON 안에 있다. */
+async function loadHeld(metadata: string): Promise<Loaded | null> {
+  const rig = await loadRig(metadata);
+  if (!rig.atlas) return null;
+  const atlas = await loadImg(src(rig.atlas));
   return { rig, atlas };
 }
 
@@ -175,6 +193,8 @@ export interface RenderOptions {
   head?: { classNumber: number; style: number } | null;
   body?: { classNumber: number; style: number } | null;
   accessories?: RenderAccessory[];
+  /** 손에 든 아이템(style). 몸의 손 슬롯에 걸린다. */
+  held?: { style: number } | null;
   scale?: number;
 }
 
@@ -209,9 +229,12 @@ export async function renderAvatar(
         .filter((x) => x.entry)
     : [];
 
-  const [body, head, ...accs] = await Promise.all([
+  const heldMeta = opts.held ? HELD[String(opts.held.style)]?.metadata : undefined;
+
+  const [body, head, held, ...accs] = await Promise.all([
     bodyEntry ? loadPart(bodyEntry) : Promise.resolve(null),
     headEntry ? loadPart(headEntry) : Promise.resolve(null),
+    heldMeta ? loadHeld(heldMeta) : Promise.resolve(null),
     ...accEntries.map((x) => loadPart(x.entry!)),
   ]);
 
@@ -252,6 +275,9 @@ export async function renderAvatar(
       result.drewHead = true;
       placeAccessories(headSlots);
     }
+    // 손에 든 아이템 — 몸의 손 슬롯(0)에 건다.
+    const hand = slots[0];
+    if (held && hand) drawRig(ctx, held, frontPose(held.rig), hand.x, hand.y);
   } else if (head) {
     const headSlots = drawRig(ctx, head, frontPose(head.rig), ax, ay - 90);
     result.drewHead = true;
