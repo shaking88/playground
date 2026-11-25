@@ -128,8 +128,19 @@ function resolve(kind: "head" | "body", classNumber: number, style: number): Rig
   return REGISTRY[`${kind}:${classNumber}:${style}`] ?? null;
 }
 
-/** 머리카락 슬롯(표준 머리 팔레트에서 10~14가 머리카락, 0~9 피부, 15 외곽선). */
-const HAIR_SLOTS = new Set([10, 11, 12, 13, 14]);
+/**
+ * 머리 팔레트 부위별 슬롯.
+ * 0~9 피부(갈색→살구), 10~14 머리카락(검정→회색), 15 눈+외곽선(네이비).
+ * 눈은 외곽선과 한 칸이라 따로 색을 못 고른다 → 스프레이 대상에서 뺀다.
+ */
+const HEAD_PART_SLOTS = {
+  hair: [10, 11, 12, 13, 14],
+  skin: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+} as const;
+export type HeadPart = keyof typeof HEAD_PART_SLOTS;
+
+/** 장식 리컬러는 외곽선(15)만 빼고 전부 칠한다. */
+const ACC_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
 /** 몸 팔레트 부위별 슬롯(0~4 하의, 5~9 피부, 10~14 상의). */
 const BODY_PART_SLOTS = {
@@ -151,16 +162,25 @@ export function headSupportsSpray(classNumber: number, style: number): boolean {
   return !!entry && /appearance-(2002-patch|jp)/.test(entry.atlas);
 }
 
+/** 이 장식이 스프레이 색을 입힐 수 있는지(리컬러 마스크가 있는지). */
+export function accessorySupportsSpray(classNumber: number, style: number): boolean {
+  const entry = REGISTRY[`item:${classNumber}:${style}`];
+  return !!entry && /appearance-(2002-patch|jp)/.test(entry.atlas);
+}
+
 interface Loaded {
   rig: Rig;
   atlas: CanvasImageSource;
 }
 
-/** 머리카락 슬롯만 스프레이 colorMap 으로 다시 칠한 아틀라스를 만든다. */
-function recolorHair(
+/**
+ * 마스크로 정해진 슬롯만 스프레이 colorMap 으로 다시 칠한 아틀라스를 만든다.
+ * slotColor: 슬롯 → 그 슬롯에 쓸 colorMap(16칸). 들어있는 슬롯만 칠한다.
+ */
+function recolorMasked(
   atlas: HTMLImageElement,
   mask: HTMLImageElement,
-  colorMap: number[],
+  slotColor: Map<number, number[]>,
   defaults: number[],
 ): HTMLCanvasElement {
   const w = atlas.width;
@@ -185,10 +205,12 @@ function recolorHair(
   const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
   for (let o = 0; o < cels.length; o += 4) {
     const s = maskData[o] - 1; // 마스크 R채널 - 1 = 슬롯
-    if (!cels[o + 3] || s < 0 || s > 15 || !HAIR_SLOTS.has(s)) continue;
-    const c = colorMap[s];
+    if (!cels[o + 3] || s < 0 || s > 15) continue;
+    const cm = slotColor.get(s);
+    if (!cm) continue;
+    const c = cm[s];
     const l = defaults[s];
-    if (c === l) continue;
+    if (c == null || c === l) continue;
     // 명암(밝기 비율)을 보존한 채 목표 색으로 치환한다.
     const ratio = lum(cels[o], cels[o + 1], cels[o + 2]) / Math.max(1, lum(l >>> 16, (l >>> 8) & 255, l & 255));
     cels[o] = Math.min(255, Math.round(((c >>> 16) & 255) * ratio));
@@ -199,13 +221,32 @@ function recolorHair(
   return cCanvas;
 }
 
-async function loadPart(entry: RigEntry, hairSpray?: number[] | null): Promise<Loaded> {
+/** 머리 부위별 스프레이 → 슬롯별 colorMap 지도. */
+function headSlotColor(sprays?: Partial<Record<HeadPart, number[]>> | null): Map<number, number[]> {
+  const m = new Map<number, number[]>();
+  if (sprays) {
+    for (const part of ["hair", "skin"] as HeadPart[]) {
+      const cm = sprays[part];
+      if (cm) for (const s of HEAD_PART_SLOTS[part]) m.set(s, cm);
+    }
+  }
+  return m;
+}
+
+/** 장식 스프레이(한 색) → 슬롯별 colorMap 지도. */
+function accSlotColor(spray?: number[] | null): Map<number, number[]> {
+  const m = new Map<number, number[]>();
+  if (spray) for (const s of ACC_SLOTS) m.set(s, spray);
+  return m;
+}
+
+async function loadPart(entry: RigEntry, slotColor?: Map<number, number[]> | null): Promise<Loaded> {
   const [rig, atlas] = await Promise.all([loadRig(entry.metadata), loadImg(src(entry.atlas))]);
-  // 머리용 스프레이 색이 주어졌고 마스크가 있으면 머리카락을 다시 칠한다.
-  if (hairSpray && /appearance-(2002-patch|jp)/.test(entry.atlas)) {
+  // 칠할 슬롯이 있고 마스크가 있으면 그 부위를 다시 칠한다.
+  if (slotColor && slotColor.size > 0 && /appearance-(2002-patch|jp)/.test(entry.atlas)) {
     try {
       const mask = await loadImg(src(entry.atlas.replace("cels.png", "cels-mask.png")));
-      return { rig, atlas: recolorHair(atlas, mask, hairSpray, entry.defaults) };
+      return { rig, atlas: recolorMasked(atlas, mask, slotColor, entry.defaults) };
     } catch {
       /* 마스크 로드 실패 시 원본으로 */
     }
@@ -325,6 +366,7 @@ export interface RenderAccessory {
   classNumber: number;
   style: number;
   headSlot: number; // 머리 슬롯 0 정수리 / 1 눈 / 2 턱
+  spray?: number[] | null; // 장식 스프레이 색(colorMap 16칸)
 }
 
 export interface RenderOptions {
@@ -333,8 +375,8 @@ export interface RenderOptions {
   accessories?: RenderAccessory[];
   /** 손에 든 아이템(style). 몸의 손 슬롯에 걸린다. */
   held?: { style: number } | null;
-  /** 머리용 스프레이 색(colorMap 16개). 마스크 있는 머리면 머리카락에 입힌다. */
-  hairSpray?: number[] | null;
+  /** 머리 부위별 스프레이 색(머리카락·피부). 마스크 있는 머리면 칠한다. */
+  headSprays?: Partial<Record<HeadPart, number[]>> | null;
   /** 몸 부위별 스프레이 색(상의·하의·피부). 색-매칭으로 칠한다. */
   bodySprays?: Partial<Record<BodyPart, number[]>> | null;
   scale?: number;
@@ -376,9 +418,9 @@ export async function renderAvatar(
   const bodySprays = opts.bodySprays ?? {};
   const [body, head, held, ...accs] = await Promise.all([
     bodyEntry ? loadBody(bodyEntry, bodySprays) : Promise.resolve(null),
-    headEntry ? loadPart(headEntry, opts.hairSpray) : Promise.resolve(null),
+    headEntry ? loadPart(headEntry, headSlotColor(opts.headSprays)) : Promise.resolve(null),
     heldMeta ? loadHeld(heldMeta) : Promise.resolve(null),
-    ...accEntries.map((x) => loadPart(x.entry!)),
+    ...accEntries.map((x) => loadPart(x.entry!, accSlotColor(x.a.spray))),
   ]);
 
   // 캔버스 크기: 몸 기준. 위쪽은 모자·장식이 들어가도록 여백을 둔다.

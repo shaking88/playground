@@ -6,16 +6,9 @@ import AvatarCanvas from "./AvatarCanvas";
 import ItemCombobox from "./ItemCombobox";
 import ShoppingCart from "./ShoppingCart";
 import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS } from "./lib/game-data";
-import type { CatalogItem } from "./lib/game-data";
-import { headSupportsSpray, isHoldable, partCoords } from "./lib/avatar";
-import type { BodyPart } from "./lib/avatar";
-
-// 몸 스프레이로 칠할 수 있는 세 부위.
-const BODY_SPRAY_PARTS: { part: BodyPart; label: string }[] = [
-  { part: "top", label: "상의" },
-  { part: "bottom", label: "하의" },
-  { part: "skin", label: "피부" },
-];
+import type { CatalogItem, HairSpray } from "./lib/game-data";
+import { accessorySupportsSpray, headSupportsSpray, isHoldable, partCoords } from "./lib/avatar";
+import type { BodyPart, HeadPart } from "./lib/avatar";
 
 interface Slot {
   key: string;
@@ -53,6 +46,42 @@ function optionsFor(slot: Slot): CatalogItem[] {
   return slot.kinds.flatMap((k) => BY_KIND.get(k) ?? []);
 }
 
+/** 한 색 선택 드롭다운이 가리키는 부위. */
+interface ColorPart {
+  part: string;
+  label: string;
+  list: HairSpray[];
+}
+
+/**
+ * 이 슬롯에서 고를 수 있는 색 부위들.
+ * 머리 = 머리색·피부색(마스크 있는 머리만), 몸 = 상의·하의·피부색, 장식 = 색(마스크 있는 장식만).
+ */
+function colorPartsFor(slot: Slot, item: CatalogItem | null): ColorPart[] {
+  if (!item) return [];
+  const c = partCoords(item);
+  if (!c) return [];
+  if (slot.key === "head") {
+    if (!headSupportsSpray(c.classNumber, c.style)) return [];
+    return [
+      { part: "hair", label: "머리색", list: HAIR_SPRAYS },
+      { part: "skin", label: "피부색", list: HAIR_SPRAYS },
+    ];
+  }
+  if (slot.key === "body") {
+    return [
+      { part: "top", label: "상의색", list: BODY_SPRAYS },
+      { part: "bottom", label: "하의색", list: BODY_SPRAYS },
+      { part: "skin", label: "피부색", list: BODY_SPRAYS },
+    ];
+  }
+  if (Array.isArray(slot.kinds) && slot.kinds.includes("accessory")) {
+    if (!accessorySupportsSpray(c.classNumber, c.style)) return [];
+    return [{ part: "color", label: "색", list: HAIR_SPRAYS }];
+  }
+  return [];
+}
+
 interface Props {
   onGoToRegion: (regionId: string) => void;
   cart: string[];
@@ -69,8 +98,8 @@ export default function OutfitBuilder({
   onClearCart,
 }: Props) {
   const [picked, setPicked] = useState<Record<string, string>>({});
-  const [hairSprayIdx, setHairSprayIdx] = useState<number | null>(null);
-  const [bodySprayIdx, setBodySprayIdx] = useState<Partial<Record<BodyPart, number>>>({});
+  // 색 선택: "슬롯키:부위" → 스프레이 목록 인덱스.
+  const [colors, setColors] = useState<Record<string, number>>({});
 
   const chosen = useMemo(
     () =>
@@ -89,25 +118,43 @@ export default function OutfitBuilder({
   const bodyItem = ALL_ITEMS.find((i) => i.key === picked.body) ?? null;
   const handItem = ALL_ITEMS.find((i) => i.key === picked.hand) ?? null;
 
-  // 고른 머리가 스프레이 색을 입힐 수 있는지.
-  const headPart = headItem ? partCoords(headItem) : null;
-  const canSprayHair = headPart ? headSupportsSpray(headPart.classNumber, headPart.style) : false;
-  const hairSpray = hairSprayIdx !== null ? HAIR_SPRAYS[hairSprayIdx]?.colorMap ?? null : null;
+  const colorMapAt = (key: string, list: HairSpray[]): number[] | null => {
+    const idx = colors[key];
+    return idx != null ? list[idx]?.colorMap ?? null : null;
+  };
 
-  // 고른 부위별 몸 스프레이 색을 렌더러가 쓰는 형태로 모은다.
+  // 머리 부위별 색.
+  const headSprays: Partial<Record<HeadPart, number[]>> = {};
+  const hairCM = colorMapAt("head:hair", HAIR_SPRAYS);
+  if (hairCM) headSprays.hair = hairCM;
+  const headSkinCM = colorMapAt("head:skin", HAIR_SPRAYS);
+  if (headSkinCM) headSprays.skin = headSkinCM;
+
+  // 몸 부위별 색.
   const bodySprays: Partial<Record<BodyPart, number[]>> = {};
-  for (const { part } of BODY_SPRAY_PARTS) {
-    const idx = bodySprayIdx[part];
-    const cm = idx != null ? BODY_SPRAYS[idx]?.colorMap : null;
+  for (const part of ["top", "bottom", "skin"] as BodyPart[]) {
+    const cm = colorMapAt(`body:${part}`, BODY_SPRAYS);
     if (cm) bodySprays[part] = cm;
   }
 
-  const accessoryItems = chosen
-    .filter((c) => c.item && c.slot.kinds !== "held" && c.slot.kinds.includes("accessory"))
-    .map((c) => c.item!) as (typeof ALL_ITEMS)[number][];
+  // 장식: 아이템과 색을 같은 순서로.
+  const accessoryChosen = chosen.filter(
+    (c) => c.item && Array.isArray(c.slot.kinds) && c.slot.kinds.includes("accessory"),
+  );
+  const accessoryItems = accessoryChosen.map((c) => c.item!);
+  const accessorySprays = accessoryChosen.map((c) => colorMapAt(`${c.slot.key}:color`, HAIR_SPRAYS));
 
   function pick(slotKey: string, itemKey: string) {
     setPicked((prev) => ({ ...prev, [slotKey]: itemKey }));
+  }
+
+  function setColor(key: string, idx: number | undefined) {
+    setColors((prev) => {
+      const next = { ...prev };
+      if (idx == null) delete next[key];
+      else next[key] = idx;
+      return next;
+    });
   }
 
   return (
@@ -117,85 +164,58 @@ export default function OutfitBuilder({
         {SLOTS.map((slot) => {
           const options = optionsFor(slot);
           const current = picked[slot.key] ?? "";
-          const item = ALL_ITEMS.find((i) => i.key === current);
+          const item = ALL_ITEMS.find((i) => i.key === current) ?? null;
+          const colorParts = colorPartsFor(slot, item);
           return (
-            <div key={slot.key} className={styles.slotRow}>
-              <span className={styles.slotLabel}>{slot.label}</span>
-              <div className={styles.slotPreview}>
-                {item?.swatch ? (
-                  <span className={styles.swatchSm} style={{ background: item.swatch }} />
-                ) : item?.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className={styles.slotThumb} src={item.image} alt="" loading="lazy" />
-                ) : (
-                  <span className={styles.slotEmpty} />
-                )}
+            <div key={slot.key} className={styles.slotBlock}>
+              <div className={styles.slotRow}>
+                <span className={styles.slotLabel}>{slot.label}</span>
+                <div className={styles.slotPreview}>
+                  {item?.swatch ? (
+                    <span className={styles.swatchSm} style={{ background: item.swatch }} />
+                  ) : item?.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className={styles.slotThumb} src={item.image} alt="" loading="lazy" />
+                  ) : (
+                    <span className={styles.slotEmpty} />
+                  )}
+                </div>
+                <ItemCombobox
+                  options={options}
+                  value={current}
+                  onChange={(key) => pick(slot.key, key)}
+                  placeholder={`${slot.label} 이름 검색…`}
+                />
               </div>
-              <ItemCombobox
-                options={options}
-                value={current}
-                onChange={(key) => pick(slot.key, key)}
-                placeholder={`${slot.label} 이름 검색…`}
-              />
+
+              {colorParts.length > 0 && (
+                <div className={styles.slotColors}>
+                  {colorParts.map((cp) => {
+                    const ckey = `${slot.key}:${cp.part}`;
+                    return (
+                      <label key={cp.part} className={styles.colorSelect}>
+                        <span className={styles.colorSelectLabel}>{cp.label}</span>
+                        <select
+                          value={colors[ckey] ?? ""}
+                          onChange={(e) =>
+                            setColor(ckey, e.target.value === "" ? undefined : Number(e.target.value))
+                          }
+                        >
+                          <option value="">기본</option>
+                          {cp.list.map((sp, i) => (
+                            <option key={sp.name} value={i}>
+                              {sp.name} · {sp.price}T
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}
-
-        {canSprayHair && (
-          <div className={styles.sprayRow}>
-            <span className={styles.slotLabel}>머리색</span>
-            <div className={styles.spraySwatches}>
-              <button
-                type="button"
-                className={hairSprayIdx === null ? styles.sprayNoneOn : styles.sprayNone}
-                onClick={() => setHairSprayIdx(null)}
-                title="스프레이 안 함"
-              >
-                기본
-              </button>
-              {HAIR_SPRAYS.map((sp, i) => (
-                <button
-                  type="button"
-                  key={sp.name}
-                  className={i === hairSprayIdx ? styles.spraySwatchOn : styles.spraySwatch}
-                  style={{ background: sp.swatch ?? "#888" }}
-                  onClick={() => setHairSprayIdx(i)}
-                  title={`${sp.name} · ${sp.price}T`}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {bodyItem && (
-          <div className={styles.bodySprayBox}>
-            {BODY_SPRAY_PARTS.map(({ part, label }) => (
-              <div key={part} className={styles.sprayRow}>
-                <span className={styles.slotLabel}>{label}색</span>
-                <div className={styles.spraySwatches}>
-                  <button
-                    type="button"
-                    className={bodySprayIdx[part] == null ? styles.sprayNoneOn : styles.sprayNone}
-                    onClick={() => setBodySprayIdx((p) => ({ ...p, [part]: undefined }))}
-                    title="스프레이 안 함"
-                  >
-                    기본
-                  </button>
-                  {BODY_SPRAYS.map((sp, i) => (
-                    <button
-                      type="button"
-                      key={sp.name}
-                      className={i === bodySprayIdx[part] ? styles.spraySwatchOn : styles.spraySwatch}
-                      style={{ background: sp.swatch ?? "#888" }}
-                      onClick={() => setBodySprayIdx((p) => ({ ...p, [part]: i }))}
-                      title={`${sp.name} · ${sp.price}T`}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
 
         <h3 className={styles.sideTitle}>아바타 미리보기</h3>
         <AvatarCanvas
@@ -203,8 +223,9 @@ export default function OutfitBuilder({
           body={bodyItem}
           accessories={accessoryItems}
           held={handItem}
-          hairSpray={canSprayHair ? hairSpray : null}
+          headSprays={headSprays}
           bodySprays={bodyItem ? bodySprays : null}
+          accessorySprays={accessorySprays}
         />
 
         {hasAny && (

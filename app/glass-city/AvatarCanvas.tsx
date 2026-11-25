@@ -4,19 +4,29 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./glass-city.module.css";
 import type { CatalogItem } from "./lib/game-data";
 import { accessoryHeadSlot, partCoords, renderAvatar } from "./lib/avatar";
-import type { BodyPart, RenderAccessory } from "./lib/avatar";
+import type { BodyPart, HeadPart, RenderAccessory } from "./lib/avatar";
 
 interface Props {
   head: CatalogItem | null;
   body: CatalogItem | null;
   accessories: CatalogItem[];
   held: CatalogItem | null;
-  hairSpray: number[] | null;
+  headSprays: Partial<Record<HeadPart, number[]>> | null;
   bodySprays: Partial<Record<BodyPart, number[]>> | null;
+  /** accessories 와 같은 순서의 장식 스프레이 색(없으면 null). */
+  accessorySprays: (number[] | null)[];
 }
 
 /** 고른 머리·몸·장식·손 아이템을 실제 게임 스프라이트로 겹쳐 정면 아바타로 그린다. */
-export default function AvatarCanvas({ head, body, accessories, held, hairSpray, bodySprays }: Props) {
+export default function AvatarCanvas({
+  head,
+  body,
+  accessories,
+  held,
+  headSprays,
+  bodySprays,
+  accessorySprays,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
@@ -24,23 +34,26 @@ export default function AvatarCanvas({ head, body, accessories, held, hairSpray,
   const bodyCoords = body ? partCoords(body) : null;
   const heldCoords = held ? partCoords(held) : null;
 
-  const accParts: RenderAccessory[] = accessories
-    .map((item) => {
-      const c = partCoords(item);
-      return c ? { ...c, headSlot: accessoryHeadSlot(c.style, item.name) } : null;
-    })
-    .filter((a): a is RenderAccessory => a !== null);
+  const accParts: RenderAccessory[] = accessories.flatMap((item, i) => {
+    const c = partCoords(item);
+    if (!c) return [];
+    return [{ ...c, headSlot: accessoryHeadSlot(c.style, item.name), spray: accessorySprays[i] ?? null }];
+  });
 
   const headKey = headCoords ? `h${headCoords.classNumber}:${headCoords.style}` : "";
   const bodyKey = bodyCoords ? `b${bodyCoords.classNumber}:${bodyCoords.style}` : "";
   const heldKey = heldCoords ? `x${heldCoords.style}` : "";
-  const sprayKey = hairSpray ? hairSpray.join(".") : "";
+  const headSprayKey = headSprays
+    ? (["hair", "skin"] as HeadPart[]).map((p) => `${p}:${headSprays[p]?.join(".") ?? ""}`).join("|")
+    : "";
   const bodySprayKey = bodySprays
     ? (["skin", "top", "bottom"] as BodyPart[])
         .map((p) => `${p}:${bodySprays[p]?.join(".") ?? ""}`)
         .join("|")
     : "";
-  const accKey = accParts.map((a) => `${a.classNumber}:${a.style}:${a.headSlot}`).join(",");
+  const accKey = accParts
+    .map((a) => `${a.classNumber}:${a.style}:${a.headSlot}:${a.spray?.join(".") ?? ""}`)
+    .join(",");
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -59,7 +72,7 @@ export default function AvatarCanvas({ head, body, accessories, held, hairSpray,
       body: bodyCoords,
       accessories: accParts,
       held: heldCoords,
-      hairSpray,
+      headSprays,
       bodySprays,
       scale: 1,
     })
@@ -74,7 +87,7 @@ export default function AvatarCanvas({ head, body, accessories, held, hairSpray,
     };
     // 좌표 문자열이 바뀔 때만 다시 그린다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headKey, bodyKey, accKey, heldKey, sprayKey, bodySprayKey]);
+  }, [headKey, bodyKey, accKey, heldKey, headSprayKey, bodySprayKey]);
 
   const empty = !headCoords && !bodyCoords;
 

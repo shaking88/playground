@@ -1463,65 +1463,52 @@
   flex: 1;
 }
 
-/* 머리색 스프레이 고르기 */
-.sprayRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 0 4px;
-  border-top: 1px solid var(--border);
-  margin-top: 4px;
+/* 한 부위 묶음: 아이템 줄 + 색 선택 줄 */
+.slotBlock {
+  border-bottom: 1px solid var(--border);
+}
+.slotBlock:last-of-type {
+  border-bottom: none;
+}
+.slotBlock .slotRow {
+  border-bottom: none;
 }
 
-.spraySwatches {
+/* 색 선택 드롭다운 줄 (아이템 바로 아래) */
+.slotColors {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 8px 14px;
+  padding: 0 0 10px 68px; /* 라벨(56) + gap(12) 만큼 들여쓰기 */
 }
 
-/* 몸 스프레이: 상의·하의·피부 세 줄을 한 묶음으로 */
-.bodySprayBox {
-  margin-top: 4px;
-}
-.bodySprayBox .sprayRow {
-  padding: 8px 0;
-  margin-top: 0;
-}
-.bodySprayBox .sprayRow + .sprayRow {
-  border-top: 1px dashed var(--border);
-}
-
-.spraySwatch,
-.spraySwatchOn {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  cursor: pointer;
-  padding: 0;
-}
-
-.spraySwatchOn {
-  border: 2px solid var(--gold);
-  box-shadow: 0 0 0 2px var(--gold-soft);
-}
-
-.sprayNone,
-.sprayNoneOn {
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 5px;
-  border: 1px solid var(--border-strong);
-  background: transparent;
+.colorSelect {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
   color: var(--text-dim);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
 }
 
-.sprayNoneOn {
-  border-color: var(--gold);
-  color: var(--gold);
+.colorSelectLabel {
+  white-space: nowrap;
+}
+
+.colorSelect select {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  max-width: 150px;
+}
+
+@media (max-width: 560px) {
+  .slotColors {
+    padding-left: 0;
+  }
 }
 
 /* ---------- 타이핑 검색 콤보박스 ---------- */
