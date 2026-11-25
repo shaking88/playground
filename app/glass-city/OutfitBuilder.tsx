@@ -79,6 +79,10 @@ function colorPartsFor(slot: Slot, item: CatalogItem | null): ColorPart[] {
     if (!accessorySupportsSpray(c.classNumber, c.style)) return [];
     return [{ part: "color", label: "색", list: HAIR_SPRAYS }];
   }
+  if (slot.kinds === "held") {
+    // 손 아이템은 마스크·팔레트가 없지만 밝기 기준으로 색을 입힌다.
+    return [{ part: "color", label: "색", list: BODY_SPRAYS }];
+  }
   return [];
 }
 
@@ -143,6 +147,9 @@ export default function OutfitBuilder({
   );
   const accessoryItems = accessoryChosen.map((c) => c.item!);
   const accessorySprays = accessoryChosen.map((c) => colorMapAt(`${c.slot.key}:color`, HAIR_SPRAYS));
+
+  // 손 아이템 색.
+  const heldSpray = colorMapAt("hand:color", BODY_SPRAYS);
 
   function pick(slotKey: string, itemKey: string) {
     setPicked((prev) => ({ ...prev, [slotKey]: itemKey }));
@@ -226,6 +233,7 @@ export default function OutfitBuilder({
           headSprays={headSprays}
           bodySprays={bodyItem ? bodySprays : null}
           accessorySprays={accessorySprays}
+          heldSpray={handItem ? heldSpray : null}
         />
 
         {hasAny && (

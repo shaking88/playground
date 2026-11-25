@@ -15,6 +15,7 @@ interface Props {
   bodySprays: Partial<Record<BodyPart, number[]>> | null;
   /** accessories 와 같은 순서의 장식 스프레이 색(없으면 null). */
   accessorySprays: (number[] | null)[];
+  heldSpray: number[] | null;
 }
 
 /** 고른 머리·몸·장식·손 아이템을 실제 게임 스프라이트로 겹쳐 정면 아바타로 그린다. */
@@ -26,6 +27,7 @@ export default function AvatarCanvas({
   headSprays,
   bodySprays,
   accessorySprays,
+  heldSpray,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -42,7 +44,7 @@ export default function AvatarCanvas({
 
   const headKey = headCoords ? `h${headCoords.classNumber}:${headCoords.style}` : "";
   const bodyKey = bodyCoords ? `b${bodyCoords.classNumber}:${bodyCoords.style}` : "";
-  const heldKey = heldCoords ? `x${heldCoords.style}` : "";
+  const heldKey = heldCoords ? `x${heldCoords.style}:${heldSpray?.join(".") ?? ""}` : "";
   const headSprayKey = headSprays
     ? (["hair", "skin"] as HeadPart[]).map((p) => `${p}:${headSprays[p]?.join(".") ?? ""}`).join("|")
     : "";
@@ -74,6 +76,7 @@ export default function AvatarCanvas({
       held: heldCoords,
       headSprays,
       bodySprays,
+      heldSpray,
       scale: 1,
     })
       .then((r) => {

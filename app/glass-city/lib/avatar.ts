@@ -317,12 +317,74 @@ async function loadBody(
   return { rig, atlas: cv };
 }
 
+/** 스프레이 colorMap 에서 밝기순(어두움→밝음) 색 그라데이션을 뽑는다. */
+function sprayGradient(colorMap: number[]): number[] {
+  const lum = (c: number) => 0.2126 * ((c >>> 16) & 255) + 0.7152 * ((c >>> 8) & 255) + 0.0722 * (c & 255);
+  const pick = [10, 11, 12, 13, 14].map((i) => colorMap[i]).filter((c): c is number => c != null);
+  const base = pick.length ? pick : colorMap.filter((c): c is number => c != null);
+  return [...base].sort((a, b) => lum(a) - lum(b));
+}
+
+/** 밝기 t(0~1)에 해당하는 그라데이션 색을 선형보간으로 고른다. */
+function sampleGradient(grad: number[], t: number): number {
+  const n = grad.length;
+  if (n === 0) return 0;
+  if (n === 1) return grad[0];
+  const x = Math.max(0, Math.min(1, t)) * (n - 1);
+  const i = Math.floor(x);
+  if (i >= n - 1) return grad[n - 1];
+  const f = x - i;
+  const a = grad[i];
+  const b = grad[i + 1];
+  const mix = (sh: number) => Math.round(((a >>> sh) & 255) * (1 - f) + ((b >>> sh) & 255) * f);
+  return (mix(16) << 16) | (mix(8) << 8) | mix(0);
+}
+
+/**
+ * 마스크·팔레트가 없는 스프라이트(손 아이템)를 밝기 기준으로 다시 칠한다.
+ *
+ * 게임의 "native" 스프레이처럼, 각 픽셀의 밝기로 스프레이 그라데이션에서 색을 고르고
+ * 원래 명암을 보존한다. 검정에 가까운 저채도 픽셀(외곽선·회색 디테일)은 건드리지 않는다.
+ */
+function tintByLuminance(atlas: HTMLImageElement, spray: number[]): HTMLCanvasElement {
+  const grad = sprayGradient(spray);
+  const w = atlas.width;
+  const h = atlas.height;
+  const cv = document.createElement("canvas");
+  cv.width = w;
+  cv.height = h;
+  const cx = cv.getContext("2d")!;
+  cx.imageSmoothingEnabled = false;
+  cx.drawImage(atlas, 0, 0);
+  const img = cx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  for (let o = 0; o < d.length; o += 4) {
+    if (!d[o + 3]) continue;
+    const r = d[o];
+    const g = d[o + 1];
+    const b = d[o + 2];
+    const L = lum(r, g, b);
+    // 외곽선·회색 디테일(어둡고 채도 낮음)은 그대로 둔다.
+    if (L < 40 && Math.max(r, g, b) - Math.min(r, g, b) < 26) continue;
+    const target = sampleGradient(grad, L / 255);
+    const tl = lum((target >>> 16) & 255, (target >>> 8) & 255, target & 255);
+    const ratio = L / Math.max(1, tl); // 픽셀 원래 밝기 보존
+    d[o] = Math.min(255, Math.round(((target >>> 16) & 255) * ratio));
+    d[o + 1] = Math.min(255, Math.round(((target >>> 8) & 255) * ratio));
+    d[o + 2] = Math.min(255, Math.round((target & 255) * ratio));
+  }
+  cx.putImageData(img, 0, 0);
+  return cv;
+}
+
 /** 손 아이템은 아틀라스 경로가 레지스트리가 아니라 리그 JSON 안에 있다. */
-async function loadHeld(metadata: string): Promise<Loaded | null> {
+async function loadHeld(metadata: string, spray?: number[] | null): Promise<Loaded | null> {
   const rig = await loadRig(metadata);
   if (!rig.atlas) return null;
   const atlas = await loadImg(src(rig.atlas));
-  return { rig, atlas };
+  if (!spray) return { rig, atlas };
+  return { rig, atlas: tintByLuminance(atlas, spray) };
 }
 
 /** 한 리그의 pose 를 ctx 에 그린다. 앵커가 (ax, ay) 에 오도록. 슬롯 위치를 돌려준다. */
@@ -375,6 +437,8 @@ export interface RenderOptions {
   accessories?: RenderAccessory[];
   /** 손에 든 아이템(style). 몸의 손 슬롯에 걸린다. */
   held?: { style: number } | null;
+  /** 손 아이템 스프레이 색(colorMap 16칸). 밝기 기준으로 칠한다. */
+  heldSpray?: number[] | null;
   /** 머리 부위별 스프레이 색(머리카락·피부). 마스크 있는 머리면 칠한다. */
   headSprays?: Partial<Record<HeadPart, number[]>> | null;
   /** 몸 부위별 스프레이 색(상의·하의·피부). 색-매칭으로 칠한다. */
@@ -419,7 +483,7 @@ export async function renderAvatar(
   const [body, head, held, ...accs] = await Promise.all([
     bodyEntry ? loadBody(bodyEntry, bodySprays) : Promise.resolve(null),
     headEntry ? loadPart(headEntry, headSlotColor(opts.headSprays)) : Promise.resolve(null),
-    heldMeta ? loadHeld(heldMeta) : Promise.resolve(null),
+    heldMeta ? loadHeld(heldMeta, opts.heldSpray) : Promise.resolve(null),
     ...accEntries.map((x) => loadPart(x.entry!, accSlotColor(x.a.spray))),
   ]);
 
