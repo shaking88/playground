@@ -1463,6 +1463,55 @@
   flex: 1;
 }
 
+/* 머리색 스프레이 고르기 */
+.sprayRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.spraySwatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.spraySwatch,
+.spraySwatchOn {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  cursor: pointer;
+  padding: 0;
+}
+
+.spraySwatchOn {
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 0 2px var(--gold-soft);
+}
+
+.sprayNone,
+.sprayNoneOn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sprayNoneOn {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
 /* ---------- 타이핑 검색 콤보박스 ---------- */
 
 .combo {

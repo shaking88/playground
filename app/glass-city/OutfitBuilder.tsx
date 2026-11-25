@@ -5,9 +5,9 @@ import styles from "./glass-city.module.css";
 import AvatarCanvas from "./AvatarCanvas";
 import ItemCombobox from "./ItemCombobox";
 import ShoppingCart from "./ShoppingCart";
-import { ALL_ITEMS } from "./lib/game-data";
+import { ALL_ITEMS, HAIR_SPRAYS } from "./lib/game-data";
 import type { CatalogItem } from "./lib/game-data";
-import { isHoldable } from "./lib/avatar";
+import { headSupportsSpray, isHoldable, partCoords } from "./lib/avatar";
 
 interface Slot {
   key: string;
@@ -61,6 +61,7 @@ export default function OutfitBuilder({
   onClearCart,
 }: Props) {
   const [picked, setPicked] = useState<Record<string, string>>({});
+  const [hairSprayIdx, setHairSprayIdx] = useState<number | null>(null);
 
   const chosen = useMemo(
     () =>
@@ -78,6 +79,11 @@ export default function OutfitBuilder({
   const headItem = ALL_ITEMS.find((i) => i.key === picked.head) ?? null;
   const bodyItem = ALL_ITEMS.find((i) => i.key === picked.body) ?? null;
   const handItem = ALL_ITEMS.find((i) => i.key === picked.hand) ?? null;
+
+  // 고른 머리가 스프레이 색을 입힐 수 있는지.
+  const headPart = headItem ? partCoords(headItem) : null;
+  const canSprayHair = headPart ? headSupportsSpray(headPart.classNumber, headPart.style) : false;
+  const hairSpray = hairSprayIdx !== null ? HAIR_SPRAYS[hairSprayIdx]?.colorMap ?? null : null;
   const accessoryItems = chosen
     .filter((c) => c.item && c.slot.kinds !== "held" && c.slot.kinds.includes("accessory"))
     .map((c) => c.item!) as (typeof ALL_ITEMS)[number][];
@@ -117,12 +123,39 @@ export default function OutfitBuilder({
           );
         })}
 
+        {canSprayHair && (
+          <div className={styles.sprayRow}>
+            <span className={styles.slotLabel}>머리색</span>
+            <div className={styles.spraySwatches}>
+              <button
+                type="button"
+                className={hairSprayIdx === null ? styles.sprayNoneOn : styles.sprayNone}
+                onClick={() => setHairSprayIdx(null)}
+                title="스프레이 안 함"
+              >
+                기본
+              </button>
+              {HAIR_SPRAYS.map((sp, i) => (
+                <button
+                  type="button"
+                  key={sp.name}
+                  className={i === hairSprayIdx ? styles.spraySwatchOn : styles.spraySwatch}
+                  style={{ background: sp.swatch ?? "#888" }}
+                  onClick={() => setHairSprayIdx(i)}
+                  title={`${sp.name} · ${sp.price}T`}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
         <h3 className={styles.sideTitle}>아바타 미리보기</h3>
         <AvatarCanvas
           head={headItem}
           body={bodyItem}
           accessories={accessoryItems}
           held={handItem}
+          hairSpray={canSprayHair ? hairSpray : null}
         />
 
         {hasAny && (

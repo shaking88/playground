@@ -128,13 +128,79 @@ function resolve(kind: "head" | "body", classNumber: number, style: number): Rig
   return REGISTRY[`${kind}:${classNumber}:${style}`] ?? null;
 }
 
-interface Loaded {
-  rig: Rig;
-  atlas: HTMLImageElement;
+/** 머리카락 슬롯(표준 머리 팔레트에서 10~14가 머리카락, 0~9 피부, 15 외곽선). */
+const HAIR_SLOTS = new Set([10, 11, 12, 13, 14]);
+
+/**
+ * 이 머리가 스프레이 색을 입힐 수 있는지(리컬러 마스크가 있는지).
+ *
+ * patch·jp 세트만 cels-mask.png 를 갖는다. 그 외(attachment·기본 2002)는 마스크가
+ * 없어 깔끔한 리컬러가 안 된다.
+ */
+export function headSupportsSpray(classNumber: number, style: number): boolean {
+  const entry = resolve("head", classNumber, style);
+  return !!entry && /appearance-(2002-patch|jp)/.test(entry.atlas);
 }
 
-async function loadPart(entry: RigEntry): Promise<Loaded> {
+interface Loaded {
+  rig: Rig;
+  atlas: CanvasImageSource;
+}
+
+/** 머리카락 슬롯만 스프레이 colorMap 으로 다시 칠한 아틀라스를 만든다. */
+function recolorHair(
+  atlas: HTMLImageElement,
+  mask: HTMLImageElement,
+  colorMap: number[],
+  defaults: number[],
+): HTMLCanvasElement {
+  const w = atlas.width;
+  const h = atlas.height;
+  const cCanvas = document.createElement("canvas");
+  cCanvas.width = w;
+  cCanvas.height = h;
+  const cx = cCanvas.getContext("2d")!;
+  cx.imageSmoothingEnabled = false;
+  cx.drawImage(atlas, 0, 0);
+  const img = cx.getImageData(0, 0, w, h);
+  const cels = img.data;
+
+  const mCanvas = document.createElement("canvas");
+  mCanvas.width = w;
+  mCanvas.height = h;
+  const mx = mCanvas.getContext("2d")!;
+  mx.imageSmoothingEnabled = false;
+  mx.drawImage(mask, 0, 0);
+  const maskData = mx.getImageData(0, 0, w, h).data;
+
+  const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  for (let o = 0; o < cels.length; o += 4) {
+    const s = maskData[o] - 1; // 마스크 R채널 - 1 = 슬롯
+    if (!cels[o + 3] || s < 0 || s > 15 || !HAIR_SLOTS.has(s)) continue;
+    const c = colorMap[s];
+    const l = defaults[s];
+    if (c === l) continue;
+    // 명암(밝기 비율)을 보존한 채 목표 색으로 치환한다.
+    const ratio = lum(cels[o], cels[o + 1], cels[o + 2]) / Math.max(1, lum(l >>> 16, (l >>> 8) & 255, l & 255));
+    cels[o] = Math.min(255, Math.round(((c >>> 16) & 255) * ratio));
+    cels[o + 1] = Math.min(255, Math.round(((c >>> 8) & 255) * ratio));
+    cels[o + 2] = Math.min(255, Math.round((c & 255) * ratio));
+  }
+  cx.putImageData(img, 0, 0);
+  return cCanvas;
+}
+
+async function loadPart(entry: RigEntry, hairSpray?: number[] | null): Promise<Loaded> {
   const [rig, atlas] = await Promise.all([loadRig(entry.metadata), loadImg(src(entry.atlas))]);
+  // 머리용 스프레이 색이 주어졌고 마스크가 있으면 머리카락을 다시 칠한다.
+  if (hairSpray && /appearance-(2002-patch|jp)/.test(entry.atlas)) {
+    try {
+      const mask = await loadImg(src(entry.atlas.replace("cels.png", "cels-mask.png")));
+      return { rig, atlas: recolorHair(atlas, mask, hairSpray, entry.defaults) };
+    } catch {
+      /* 마스크 로드 실패 시 원본으로 */
+    }
+  }
   return { rig, atlas };
 }
 
@@ -195,6 +261,8 @@ export interface RenderOptions {
   accessories?: RenderAccessory[];
   /** 손에 든 아이템(style). 몸의 손 슬롯에 걸린다. */
   held?: { style: number } | null;
+  /** 머리용 스프레이 색(colorMap 16개). 마스크 있는 머리면 머리카락에 입힌다. */
+  hairSpray?: number[] | null;
   scale?: number;
 }
 
@@ -233,7 +301,7 @@ export async function renderAvatar(
 
   const [body, head, held, ...accs] = await Promise.all([
     bodyEntry ? loadPart(bodyEntry) : Promise.resolve(null),
-    headEntry ? loadPart(headEntry) : Promise.resolve(null),
+    headEntry ? loadPart(headEntry, opts.hairSpray) : Promise.resolve(null),
     heldMeta ? loadHeld(heldMeta) : Promise.resolve(null),
     ...accEntries.map((x) => loadPart(x.entry!)),
   ]);

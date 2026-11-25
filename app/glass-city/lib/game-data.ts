@@ -385,3 +385,25 @@ export const ALL_SHOPS = [
 ].sort();
 export const ALL_FLOORS = [...new Set(PRODUCTS.map((p) => p.floor))].sort();
 export const MAX_PRICE = Math.max(...PRODUCTS.map((p) => p.price));
+
+/** 머리용 스프레이 한 종류. 색 스와치와 머리에 입힐 colorMap. */
+export interface HairSpray {
+  name: string;
+  price: number;
+  swatch: string | null;
+  colorMap: number[];
+  region: Region | null;
+}
+
+/** 머리용 스프레이 목록(머리 색 바꾸기용). */
+export const HAIR_SPRAYS: HairSpray[] = PRODUCTS.filter(
+  (p) => p.kind === "spray" && p.name.includes("머리용") && p.colorMap,
+)
+  .map((p) => ({
+    name: p.name.replace(/\s*\(머리용\)\s*/, ""),
+    price: p.price,
+    swatch: swatchFromColorMap(p.colorMap),
+    colorMap: p.colorMap as number[],
+    region: regionOfProduct(p),
+  }))
+  .sort((a, b) => a.name.localeCompare(b.name));

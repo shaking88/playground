@@ -11,10 +11,11 @@ interface Props {
   body: CatalogItem | null;
   accessories: CatalogItem[];
   held: CatalogItem | null;
+  hairSpray: number[] | null;
 }
 
 /** 고른 머리·몸·장식·손 아이템을 실제 게임 스프라이트로 겹쳐 정면 아바타로 그린다. */
-export default function AvatarCanvas({ head, body, accessories, held }: Props) {
+export default function AvatarCanvas({ head, body, accessories, held, hairSpray }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
@@ -32,6 +33,7 @@ export default function AvatarCanvas({ head, body, accessories, held }: Props) {
   const headKey = headCoords ? `h${headCoords.classNumber}:${headCoords.style}` : "";
   const bodyKey = bodyCoords ? `b${bodyCoords.classNumber}:${bodyCoords.style}` : "";
   const heldKey = heldCoords ? `x${heldCoords.style}` : "";
+  const sprayKey = hairSpray ? hairSpray.join(".") : "";
   const accKey = accParts.map((a) => `${a.classNumber}:${a.style}:${a.headSlot}`).join(",");
 
   useEffect(() => {
@@ -51,6 +53,7 @@ export default function AvatarCanvas({ head, body, accessories, held }: Props) {
       body: bodyCoords,
       accessories: accParts,
       held: heldCoords,
+      hairSpray,
       scale: 1,
     })
       .then((r) => {
@@ -64,7 +67,7 @@ export default function AvatarCanvas({ head, body, accessories, held }: Props) {
     };
     // 좌표 문자열이 바뀔 때만 다시 그린다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headKey, bodyKey, accKey, heldKey]);
+  }, [headKey, bodyKey, accKey, heldKey, sprayKey]);
 
   const empty = !headCoords && !bodyCoords;
 
