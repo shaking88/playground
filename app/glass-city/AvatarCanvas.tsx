@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import styles from "./glass-city.module.css";
 import type { CatalogItem } from "./lib/game-data";
-import { accessoryWearSlot, partCoords, renderAvatar } from "./lib/avatar";
+import { accessoryHeadSlot, partCoords, renderAvatar } from "./lib/avatar";
 import type { RenderAccessory } from "./lib/avatar";
 
 interface Props {
@@ -23,13 +23,13 @@ export default function AvatarCanvas({ head, body, accessories }: Props) {
   const accParts: RenderAccessory[] = accessories
     .map((item) => {
       const c = partCoords(item);
-      return c ? { ...c, wearSlot: accessoryWearSlot(c.style, item.name) } : null;
+      return c ? { ...c, headSlot: accessoryHeadSlot(c.style, item.name) } : null;
     })
     .filter((a): a is RenderAccessory => a !== null);
 
   const headKey = headCoords ? `h${headCoords.classNumber}:${headCoords.style}` : "";
   const bodyKey = bodyCoords ? `b${bodyCoords.classNumber}:${bodyCoords.style}` : "";
-  const accKey = accParts.map((a) => `${a.classNumber}:${a.style}:${a.wearSlot}`).join(",");
+  const accKey = accParts.map((a) => `${a.classNumber}:${a.style}:${a.headSlot}`).join(",");
 
   useEffect(() => {
     const canvas = canvasRef.current;

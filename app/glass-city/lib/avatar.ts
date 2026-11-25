@@ -2,17 +2,23 @@ import rigRegistry from "./data/rig-registry.json";
 import accessorySlots from "./data/accessory-slots.json";
 import type { CatalogItem } from "./game-data";
 
-const KNOWN_SLOTS = (accessorySlots.known ?? {}) as Record<string, { wear_slot: number }>;
+const KNOWN_SLOTS = (accessorySlots.known ?? {}) as Record<
+  string,
+  { wear_slot: number; anchor: number }
+>;
 
 /**
- * 장식이 어디에 붙는지. 0 정수리, 1 눈, 2 귀(아래), 3 목(가슴).
- * 게임에서 확인한 값(known)을 먼저 쓰고, 없으면 이름으로 짐작한다.
+ * 장식이 머리의 어느 슬롯(0 정수리 · 1 눈 · 2 턱 아래)에 붙는지.
+ *
+ * 게임 offers 의 `anchor` 값이 곧 머리 슬롯이다(모자 0, 안경 1, 귀걸이·목걸이 2).
+ * 목걸이·스카프는 턱 슬롯(2)에 걸려 가슴으로 늘어진다. 데이터가 있으면 그걸 쓰고,
+ * 없으면 이름으로 짐작한다.
  */
-export function accessoryWearSlot(style: number, name: string): number {
+export function accessoryHeadSlot(style: number, name: string): number {
   const known = KNOWN_SLOTS[String(style)];
-  if (known) return known.wear_slot;
-  if (/목걸이|펜던트|넥타이|나비넥타이|목도리|스카프|초커/.test(name)) return 3; // 목
-  if (/안경|선글라스|고글/.test(name)) return 1; // 눈
+  if (known) return Math.min(known.anchor, 2);
+  if (/목걸이|펜던트|넥타이|나비넥타이|목도리|스카프|초커/.test(name)) return 2; // 턱→가슴
+  if (/안경|선글라스|고글|담배/.test(name)) return 1; // 눈
   if (/귀걸이|이어링/.test(name)) return 2; // 귀
   return 0; // 모자·가발·왕관·머리띠·핀·뿔 등은 정수리
 }
@@ -162,7 +168,7 @@ function drawRig(
 export interface RenderAccessory {
   classNumber: number;
   style: number;
-  wearSlot: number; // 머리 슬롯 0/1/2
+  headSlot: number; // 머리 슬롯 0 정수리 / 1 눈 / 2 턱
 }
 
 export interface RenderOptions {
@@ -226,43 +232,30 @@ export async function renderAvatar(
   // 정면(facing 0) 포즈.
   const frontPose = (rig: Rig) => rig.states[0]?.poses[0] ?? 0;
 
-  // 머리를 얹고, 장식을 제 자리에 붙인다.
-  // wear_slot 0 정수리 / 1 눈 / 2 귀 → 머리 슬롯. 3 목(목걸이·스카프) → 몸의 목.
-  const placeAccessories = (
-    headSlots: Record<number, { x: number; y: number }>,
-    neck: { x: number; y: number } | null,
-  ) => {
+  // 머리를 얹고, 장식을 머리 슬롯에 건다(게임과 같은 anchor-at-slot 방식).
+  // 모자 0 정수리 / 안경 1 눈 / 귀걸이·목걸이 2 턱. 목걸이·스카프는 턱에서 가슴으로 늘어진다.
+  const placeAccessories = (headSlots: Record<number, { x: number; y: number }>) => {
     accEntries.forEach((x, i) => {
       const acc = accs[i];
       if (!acc) return;
-      const ws = x.a.wearSlot;
-      const poseIdx = frontPose(acc.rig);
-      if (ws === 3) {
-        // 목걸이·펜던트는 앵커가 스프라이트 위(음수 anchorY)에 있어 아래로 드리운다.
-        // 몸의 목(칼라)에 포즈 박스 기준점을 맞춰야 가슴 위에 자연스럽게 걸린다.
-        const mount = neck ?? headSlots[2];
-        const pose = acc.rig.poses[poseIdx];
-        if (mount && pose) drawRig(ctx, acc, poseIdx, mount.x + pose.anchorX, mount.y + pose.anchorY);
-      } else {
-        const target = headSlots[ws] ?? headSlots[0];
-        if (target) drawRig(ctx, acc, poseIdx, target.x, target.y);
-      }
+      const target = headSlots[x.a.headSlot] ?? headSlots[0];
+      if (target) drawRig(ctx, acc, frontPose(acc.rig), target.x, target.y);
     });
   };
 
   if (body) {
     const slots = drawRig(ctx, body, frontPose(body.rig), ax, ay);
     result.drewBody = true;
-    const neck = slots[1] ?? null; // 몸의 slot 1 = 머리·목 자리
+    const neck = slots[1] ?? null; // 몸의 slot 1 = 머리 자리
     if (head && neck) {
       const headSlots = drawRig(ctx, head, frontPose(head.rig), neck.x, neck.y);
       result.drewHead = true;
-      placeAccessories(headSlots, neck);
+      placeAccessories(headSlots);
     }
   } else if (head) {
     const headSlots = drawRig(ctx, head, frontPose(head.rig), ax, ay - 90);
     result.drewHead = true;
-    placeAccessories(headSlots, null);
+    placeAccessories(headSlots);
   }
 
   result.ok = result.drewBody || result.drewHead;
