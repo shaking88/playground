@@ -236,8 +236,17 @@ export async function renderAvatar(
       const acc = accs[i];
       if (!acc) return;
       const ws = x.a.wearSlot;
-      const target = ws === 3 ? neck ?? headSlots[2] : headSlots[ws] ?? headSlots[0];
-      if (target) drawRig(ctx, acc, frontPose(acc.rig), target.x, target.y);
+      const poseIdx = frontPose(acc.rig);
+      if (ws === 3) {
+        // 목걸이·펜던트는 앵커가 스프라이트 위(음수 anchorY)에 있어 아래로 드리운다.
+        // 몸의 목(칼라)에 포즈 박스 기준점을 맞춰야 가슴 위에 자연스럽게 걸린다.
+        const mount = neck ?? headSlots[2];
+        const pose = acc.rig.poses[poseIdx];
+        if (mount && pose) drawRig(ctx, acc, poseIdx, mount.x + pose.anchorX, mount.y + pose.anchorY);
+      } else {
+        const target = headSlots[ws] ?? headSlots[0];
+        if (target) drawRig(ctx, acc, poseIdx, target.x, target.y);
+      }
     });
   };
 
