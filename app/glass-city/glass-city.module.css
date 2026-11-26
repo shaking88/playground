@@ -1750,6 +1750,104 @@
   background: var(--gold-soft);
 }
 
+/* ---------- 코디 저장·장바구니 버튼 + 저장한 코디 ---------- */
+.outfitActions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+.outfitActions .primaryBtn {
+  flex: 1;
+}
+
+.secondaryBtn {
+  flex: none;
+  padding: 10px 16px;
+  border: 1px solid var(--gold);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--gold);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.secondaryBtn:hover {
+  background: var(--gold-soft);
+}
+
+.savedBox {
+  margin-top: 4px;
+}
+
+.savedList {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.savedCard {
+  position: relative;
+  margin: 0;
+  flex: none;
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.savedThumbBtn {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: linear-gradient(180deg, #222742 0%, #161922 100%);
+  cursor: pointer;
+  overflow: hidden;
+  display: block;
+  transition: border-color 0.12s;
+}
+.savedThumbBtn:hover {
+  border-color: var(--gold);
+}
+
+.thumbCanvas {
+  image-rendering: pixelated;
+  display: block;
+  width: 70px;
+  height: auto;
+}
+
+.savedName {
+  font-size: 11px;
+  color: var(--text-dim);
+  text-align: center;
+  line-height: 1.2;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.savedDelete {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.savedDelete:hover {
+  color: #fff;
+  border-color: var(--text-faint);
+}
 
 .outfitPreview {
   display: flex;

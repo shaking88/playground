@@ -2,39 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import styles from "./glass-city.module.css";
-import type { CatalogItem } from "./lib/game-data";
-import {
-  accessoryHeadSlot,
-  drawAvatarFrame,
-  loadAvatar,
-  partCoords,
-} from "./lib/avatar";
-import type { BodyPart, HeadPart, LoadedAvatar, RenderAccessory, RenderOptions } from "./lib/avatar";
+import { drawAvatarFrame, loadAvatar } from "./lib/avatar";
+import type { LoadedAvatar, RenderOptions } from "./lib/avatar";
 
 interface Props {
-  head: CatalogItem | null;
-  body: CatalogItem | null;
-  accessories: CatalogItem[];
-  held: CatalogItem | null;
-  headSprays: Partial<Record<HeadPart, number[]>> | null;
-  bodySprays: Partial<Record<BodyPart, number[]>> | null;
-  accessorySprays: (number[] | null)[];
-  heldSpray: number[] | null;
+  opts: RenderOptions;
 }
 
 const FACING_LABELS = ["앞", "오른쪽", "뒤", "왼쪽"];
 
-/** 고른 아바타를 움직이게(걷기·제스처) 보여주고, 4방향·4표정 미리보기도 함께 그린다. */
-export default function AvatarStage({
-  head,
-  body,
-  accessories,
-  held,
-  headSprays,
-  bodySprays,
-  accessorySprays,
-  heldSpray,
-}: Props) {
+/** 고른 아바타를 움직이게(걷기·제스처) 보여준다. 방향·표정 전환도. */
+export default function AvatarStage({ opts }: Props) {
   const mainRef = useRef<HTMLCanvasElement>(null);
   const [loaded, setLoaded] = useState<LoadedAvatar | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -43,28 +21,9 @@ export default function AvatarStage({
   const [actionIdx, setActionIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
 
-  const headCoords = head ? partCoords(head) : null;
-  const bodyCoords = body ? partCoords(body) : null;
-  const heldCoords = held ? partCoords(held) : null;
-
-  const accParts: RenderAccessory[] = accessories.flatMap((item, i) => {
-    const c = partCoords(item);
-    if (!c) return [];
-    return [{ ...c, headSlot: accessoryHeadSlot(c.style, item.name), spray: accessorySprays[i] ?? null }];
-  });
-
   // 좌표·색이 바뀌면 다시 로드.
-  const depKey = JSON.stringify({
-    h: headCoords,
-    b: bodyCoords,
-    x: heldCoords,
-    a: accParts.map((a) => [a.classNumber, a.style, a.headSlot, a.spray]),
-    hs: headSprays,
-    bs: bodySprays,
-    xs: heldSpray,
-  });
-
-  const empty = !headCoords && !bodyCoords;
+  const depKey = JSON.stringify(opts);
+  const empty = !opts.head && !opts.body;
 
   // 아바타 로드.
   useEffect(() => {
@@ -75,15 +34,6 @@ export default function AvatarStage({
     }
     let cancelled = false;
     setStatus("loading");
-    const opts: RenderOptions = {
-      head: headCoords,
-      body: bodyCoords,
-      accessories: accParts,
-      held: heldCoords,
-      headSprays,
-      bodySprays,
-      heldSpray,
-    };
     loadAvatar(opts)
       .then((la) => {
         if (cancelled) return;

@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import styles from "./glass-city.module.css";
 import AvatarStage from "./AvatarStage";
+import AvatarThumb from "./AvatarThumb";
 import ItemCombobox from "./ItemCombobox";
 import ShoppingCart from "./ShoppingCart";
 import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS } from "./lib/game-data";
@@ -15,26 +16,8 @@ import {
   isHoldable,
   partCoords,
 } from "./lib/avatar";
-import type { BodyPart, HeadPart } from "./lib/avatar";
-
-interface Slot {
-  key: string;
-  label: string;
-  /** 이 슬롯 후보를 고르는 기준. kind 목록 또는 "held"(손에 드는 것). */
-  kinds: string[] | "held";
-  /** 장식 슬롯이면 붙는 머리 자리(0 정수리 · 1 눈 · 2 턱/목). */
-  anchor?: number;
-}
-
-// 장식은 머리 자리마다 하나씩, 총 3개만 낄 수 있다(모자·안경·목걸이).
-const SLOTS: Slot[] = [
-  { key: "head", label: "머리", kinds: ["head"] },
-  { key: "body", label: "몸", kinds: ["body"] },
-  { key: "accHead", label: "머리 장식", kinds: ["accessory"], anchor: 0 },
-  { key: "accEyes", label: "눈·귀 장식", kinds: ["accessory"], anchor: 1 },
-  { key: "accNeck", label: "목·옷 장식", kinds: ["accessory"], anchor: 2 },
-  { key: "hand", label: "손", kinds: "held" },
-];
+import { SLOTS, buildRenderOptions, outfitName } from "./lib/outfit";
+import type { Slot } from "./lib/outfit";
 
 // 코디에 쓸 후보는 "살 수 있는" 것만. 종류별로 미리 갈라 둔다.
 const BY_KIND = new Map<string, CatalogItem[]>();
@@ -106,6 +89,27 @@ function colorPartsFor(slot: Slot, item: CatalogItem | null): ColorPart[] {
   return [];
 }
 
+/** 저장한 코디 한 벌. */
+interface SavedOutfit {
+  id: string;
+  name: string;
+  picked: Record<string, string>;
+  colors: Record<string, number>;
+}
+
+const SAVED_KEY = "glass-city:outfits";
+
+function loadSaved(): SavedOutfit[] {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
 interface Props {
   onGoToRegion: (regionId: string) => void;
   cart: string[];
@@ -138,38 +142,44 @@ export default function OutfitBuilder({
 
   const hasAny = chosenKeys.length > 0;
 
-  const headItem = ALL_ITEMS.find((i) => i.key === picked.head) ?? null;
-  const bodyItem = ALL_ITEMS.find((i) => i.key === picked.body) ?? null;
-  const handItem = ALL_ITEMS.find((i) => i.key === picked.hand) ?? null;
+  // 아바타 렌더 옵션(미리보기용). 저장 썸네일과 같은 변환을 쓴다.
+  const renderOpts = useMemo(() => buildRenderOptions(picked, colors), [picked, colors]);
 
-  const colorMapAt = (key: string, list: HairSpray[]): number[] | null => {
-    const idx = colors[key];
-    return idx != null ? list[idx]?.colorMap ?? null : null;
-  };
+  // 저장한 코디(브라우저 localStorage).
+  const [saved, setSaved] = useState<SavedOutfit[]>([]);
+  useEffect(() => {
+    // 마운트 후 localStorage 에서 불러온다(SSR 하이드레이션 불일치 방지).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSaved(loadSaved());
+  }, []);
 
-  // 머리 부위별 색.
-  const headSprays: Partial<Record<HeadPart, number[]>> = {};
-  const hairCM = colorMapAt("head:hair", HAIR_SPRAYS);
-  if (hairCM) headSprays.hair = hairCM;
-  const headSkinCM = colorMapAt("head:skin", HAIR_SPRAYS);
-  if (headSkinCM) headSprays.skin = headSkinCM;
-
-  // 몸 부위별 색.
-  const bodySprays: Partial<Record<BodyPart, number[]>> = {};
-  for (const part of ["top", "bottom", "skin"] as BodyPart[]) {
-    const cm = colorMapAt(`body:${part}`, BODY_SPRAYS);
-    if (cm) bodySprays[part] = cm;
+  function persist(list: SavedOutfit[]) {
+    setSaved(list);
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+    } catch {
+      /* 사생활 모드 등에서 저장 실패 시 무시 */
+    }
   }
 
-  // 장식: 아이템과 색을 같은 순서로.
-  const accessoryChosen = chosen.filter(
-    (c) => c.item && Array.isArray(c.slot.kinds) && c.slot.kinds.includes("accessory"),
-  );
-  const accessoryItems = accessoryChosen.map((c) => c.item!);
-  const accessorySprays = accessoryChosen.map((c) => colorMapAt(`${c.slot.key}:color`, HAIR_SPRAYS));
+  function saveCurrent() {
+    const outfit: SavedOutfit = {
+      id: Date.now().toString(36),
+      name: outfitName(picked),
+      picked: { ...picked },
+      colors: { ...colors },
+    };
+    persist([outfit, ...saved].slice(0, 30));
+  }
 
-  // 손 아이템 색.
-  const heldSpray = colorMapAt("hand:color", BODY_SPRAYS);
+  function removeSaved(id: string) {
+    persist(saved.filter((o) => o.id !== id));
+  }
+
+  function loadOutfit(o: SavedOutfit) {
+    setPicked({ ...o.picked });
+    setColors({ ...o.colors });
+  }
 
   function pick(slotKey: string, itemKey: string) {
     setPicked((prev) => ({ ...prev, [slotKey]: itemKey }));
@@ -245,26 +255,46 @@ export default function OutfitBuilder({
         })}
 
         <h3 className={styles.sideTitle}>아바타 미리보기</h3>
-        <AvatarStage
-          head={headItem}
-          body={bodyItem}
-          accessories={accessoryItems}
-          held={handItem}
-          headSprays={headSprays}
-          bodySprays={bodyItem ? bodySprays : null}
-          accessorySprays={accessorySprays}
-          heldSpray={handItem ? heldSpray : null}
-        />
+        <AvatarStage opts={renderOpts} />
 
         {hasAny && (
-          <button
-            type="button"
-            className={styles.primaryBtn}
-            style={{ marginTop: 14, width: "100%" }}
-            onClick={() => onAddToCart(chosenKeys)}
-          >
-            이 코디 장바구니에 담기
-          </button>
+          <div className={styles.outfitActions}>
+            <button type="button" className={styles.secondaryBtn} onClick={saveCurrent}>
+              코디 저장
+            </button>
+            <button type="button" className={styles.primaryBtn} onClick={() => onAddToCart(chosenKeys)}>
+              장바구니에 담기
+            </button>
+          </div>
+        )}
+
+        {saved.length > 0 && (
+          <div className={styles.savedBox}>
+            <h3 className={styles.sideTitle}>저장한 코디</h3>
+            <div className={styles.savedList}>
+              {saved.map((o) => (
+                <figure key={o.id} className={styles.savedCard}>
+                  <button
+                    type="button"
+                    className={styles.savedThumbBtn}
+                    onClick={() => loadOutfit(o)}
+                    title="불러오기"
+                  >
+                    <AvatarThumb opts={buildRenderOptions(o.picked, o.colors)} />
+                  </button>
+                  <figcaption className={styles.savedName}>{o.name}</figcaption>
+                  <button
+                    type="button"
+                    className={styles.savedDelete}
+                    onClick={() => removeSaved(o.id)}
+                    title="삭제"
+                  >
+                    ×
+                  </button>
+                </figure>
+              ))}
+            </div>
+          </div>
         )}
       </section>
 
