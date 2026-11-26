@@ -10,6 +10,7 @@ import type { CatalogItem, HairSpray } from "./lib/game-data";
 import {
   accessoryHeadSlot,
   accessorySupportsSpray,
+  bodySupportsSpray,
   headSupportsSpray,
   isHoldable,
   partCoords,
@@ -87,6 +88,7 @@ function colorPartsFor(slot: Slot, item: CatalogItem | null): ColorPart[] {
     ];
   }
   if (slot.key === "body") {
+    if (!bodySupportsSpray(c.classNumber, c.style)) return [];
     return [
       { part: "top", label: "상의색", list: BODY_SPRAYS },
       { part: "bottom", label: "하의색", list: BODY_SPRAYS },

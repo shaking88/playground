@@ -168,6 +168,12 @@ export function accessorySupportsSpray(classNumber: number, style: number): bool
   return !!entry && /appearance-(2002-patch|jp)/.test(entry.atlas);
 }
 
+/** 이 몸이 색-매칭 리컬러를 할 수 있는지(기본 팔레트가 있는지). 동물·미니 몸은 없다. */
+export function bodySupportsSpray(classNumber: number, style: number): boolean {
+  const entry = resolve("body", classNumber, style);
+  return !!entry && entry.defaults.length > 0;
+}
+
 interface Loaded {
   rig: Rig;
   atlas: CanvasImageSource;
