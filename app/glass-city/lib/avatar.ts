@@ -19,16 +19,19 @@ const KNOWN_SLOTS = (accessorySlots.known ?? {}) as Record<
 /**
  * 장식이 머리의 어느 슬롯(0 정수리 · 1 눈 · 2 턱 아래)에 붙는지.
  *
- * 게임 offers 의 `anchor` 값이 곧 머리 슬롯이다(모자 0, 안경 1, 귀걸이·목걸이 2).
- * 목걸이·스카프는 턱 슬롯(2)에 걸려 가슴으로 늘어진다. 데이터가 있으면 그걸 쓰고,
- * 없으면 이름으로 짐작한다.
+ * 게임의 `anchor` 값은 들쭉날쭉하지만(같은 귀걸이도 1/2 섞임) `wear_slot` 은 일관된다:
+ * 0 모자 · 1 안경 · 2 귀걸이 · 3 목걸이. 이를 머리 슬롯 0/1/1/2 로 매핑한다
+ * (안경·귀걸이는 눈 높이, 목걸이는 턱→가슴). 데이터가 없으면 이름으로 짐작한다.
  */
 export function accessoryHeadSlot(style: number, name: string): number {
   const known = KNOWN_SLOTS[String(style)];
-  if (known) return Math.min(known.anchor, 2);
+  if (known) {
+    if (known.wear_slot === 0) return 0; // 모자·머리
+    if (known.wear_slot === 3) return 2; // 목걸이 → 턱→가슴
+    return 1; // 안경·귀걸이 → 눈 높이
+  }
   if (/목걸이|펜던트|넥타이|나비넥타이|목도리|스카프|초커/.test(name)) return 2; // 턱→가슴
-  if (/안경|선글라스|고글|담배/.test(name)) return 1; // 눈
-  if (/귀걸이|이어링/.test(name)) return 2; // 귀
+  if (/안경|선글라스|고글|담배|마스크|귀걸이|이어링/.test(name)) return 1; // 눈·귀
   return 0; // 모자·가발·왕관·머리띠·핀·뿔 등은 정수리
 }
 
