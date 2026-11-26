@@ -1750,47 +1750,6 @@
   background: var(--gold-soft);
 }
 
-.previewGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.previewTitle {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-.previewThumbs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.previewThumb {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-
-.previewThumb canvas {
-  image-rendering: pixelated;
-  height: 110px;
-  width: auto;
-  border-radius: var(--r-sm);
-  background: linear-gradient(180deg, #222742 0%, #161922 100%);
-  border: 1px solid var(--border);
-}
-
-.previewThumb figcaption {
-  font-size: 11px;
-  color: var(--text-dim);
-}
 
 .outfitPreview {
   display: flex;

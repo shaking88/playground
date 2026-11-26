@@ -36,7 +36,6 @@ export default function AvatarStage({
   heldSpray,
 }: Props) {
   const mainRef = useRef<HTMLCanvasElement>(null);
-  const gridRef = useRef<Record<string, HTMLCanvasElement | null>>({});
   const [loaded, setLoaded] = useState<LoadedAvatar | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [facing, setFacing] = useState(0);
@@ -118,19 +117,6 @@ export default function AvatarStage({
     }, loaded.frameDurationMs);
     return () => window.clearInterval(id);
   }, [loaded, action, facing, mood, playing]);
-
-  // 4방향 · 4표정 정적 미리보기 그리드.
-  useEffect(() => {
-    if (!loaded) return;
-    for (let f = 0; f < 4; f += 1) {
-      const cv = gridRef.current[`dir${f}`];
-      if (cv) drawAvatarFrame(cv, loaded, { facing: f, mood }, 1);
-    }
-    loaded.moods.forEach((m, mi) => {
-      const cv = gridRef.current[`mood${mi}`];
-      if (cv) drawAvatarFrame(cv, loaded, { facing: 0, mood: m.idx }, 1);
-    });
-  }, [loaded, mood]);
 
   if (empty) {
     return (
@@ -217,41 +203,6 @@ export default function AvatarStage({
             </div>
           )}
 
-          {/* 4방향 미리보기 */}
-          <div className={styles.previewGroup}>
-            <span className={styles.previewTitle}>4방향</span>
-            <div className={styles.previewThumbs}>
-              {FACING_LABELS.map((lab, f) => (
-                <figure key={lab} className={styles.previewThumb}>
-                  <canvas
-                    ref={(el) => {
-                      gridRef.current[`dir${f}`] = el;
-                    }}
-                  />
-                  <figcaption>{lab}</figcaption>
-                </figure>
-              ))}
-            </div>
-          </div>
-
-          {/* 4표정 미리보기 */}
-          {loaded.moods.length > 1 && (
-            <div className={styles.previewGroup}>
-              <span className={styles.previewTitle}>표정</span>
-              <div className={styles.previewThumbs}>
-                {loaded.moods.map((m, mi) => (
-                  <figure key={m.label} className={styles.previewThumb}>
-                    <canvas
-                      ref={(el) => {
-                        gridRef.current[`mood${mi}`] = el;
-                      }}
-                    />
-                    <figcaption>{m.label}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
     </div>
