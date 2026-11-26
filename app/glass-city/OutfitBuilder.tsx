@@ -7,7 +7,13 @@ import ItemCombobox from "./ItemCombobox";
 import ShoppingCart from "./ShoppingCart";
 import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS } from "./lib/game-data";
 import type { CatalogItem, HairSpray } from "./lib/game-data";
-import { accessorySupportsSpray, headSupportsSpray, isHoldable, partCoords } from "./lib/avatar";
+import {
+  accessoryHeadSlot,
+  accessorySupportsSpray,
+  headSupportsSpray,
+  isHoldable,
+  partCoords,
+} from "./lib/avatar";
 import type { BodyPart, HeadPart } from "./lib/avatar";
 
 interface Slot {
@@ -15,15 +21,17 @@ interface Slot {
   label: string;
   /** 이 슬롯 후보를 고르는 기준. kind 목록 또는 "held"(손에 드는 것). */
   kinds: string[] | "held";
+  /** 장식 슬롯이면 붙는 머리 자리(0 정수리 · 1 눈 · 2 턱/목). */
+  anchor?: number;
 }
 
+// 장식은 머리 자리마다 하나씩, 총 3개만 낄 수 있다(모자·안경·목걸이).
 const SLOTS: Slot[] = [
   { key: "head", label: "머리", kinds: ["head"] },
   { key: "body", label: "몸", kinds: ["body"] },
-  { key: "acc1", label: "장식 1", kinds: ["accessory"] },
-  { key: "acc2", label: "장식 2", kinds: ["accessory"] },
-  { key: "acc3", label: "장식 3", kinds: ["accessory"] },
-  { key: "acc4", label: "장식 4", kinds: ["accessory"] },
+  { key: "accHead", label: "머리 장식", kinds: ["accessory"], anchor: 0 },
+  { key: "accEyes", label: "눈·귀 장식", kinds: ["accessory"], anchor: 1 },
+  { key: "accNeck", label: "목·옷 장식", kinds: ["accessory"], anchor: 2 },
   { key: "hand", label: "손", kinds: "held" },
 ];
 
@@ -36,6 +44,15 @@ for (const item of ALL_ITEMS) {
 }
 for (const list of BY_KIND.values()) list.sort((a, b) => a.name.localeCompare(b.name));
 
+// 장식을 머리 자리(0 정수리 / 1 눈·귀 / 2 목·옷)별로 미리 갈라 둔다.
+const ACCESSORY_BY_ANCHOR: Record<number, CatalogItem[]> = { 0: [], 1: [], 2: [] };
+for (const item of BY_KIND.get("accessory") ?? []) {
+  const c = partCoords(item);
+  if (!c) continue;
+  const anchor = accessoryHeadSlot(c.style, item.name);
+  (ACCESSORY_BY_ANCHOR[anchor] ?? ACCESSORY_BY_ANCHOR[0]).push(item);
+}
+
 // 손에 드는 것: 물건·수납·종이·주사위.
 const HELD_OPTIONS = ALL_ITEMS.filter((i) => !i.notSold && isHoldable(i)).sort((a, b) =>
   a.name.localeCompare(b.name),
@@ -43,6 +60,7 @@ const HELD_OPTIONS = ALL_ITEMS.filter((i) => !i.notSold && isHoldable(i)).sort((
 
 function optionsFor(slot: Slot): CatalogItem[] {
   if (slot.kinds === "held") return HELD_OPTIONS;
+  if (slot.anchor !== undefined) return ACCESSORY_BY_ANCHOR[slot.anchor] ?? [];
   return slot.kinds.flatMap((k) => BY_KIND.get(k) ?? []);
 }
 

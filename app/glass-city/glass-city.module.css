@@ -1433,8 +1433,9 @@
 
 .slotLabel {
   flex: none;
-  width: 56px;
+  width: 76px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .slotPreview {
@@ -1479,7 +1480,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px 14px;
-  padding: 0 0 10px 68px; /* 라벨(56) + gap(12) 만큼 들여쓰기 */
+  padding: 0 0 10px 88px; /* 라벨(76) + gap(12) 만큼 들여쓰기 */
 }
 
 .colorSelect {
