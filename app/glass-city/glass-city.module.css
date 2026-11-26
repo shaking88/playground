@@ -1682,6 +1682,116 @@
   font-size: 12px;
 }
 
+/* ---------- 움직이는 아바타 무대 ---------- */
+.stageWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stageMain {
+  display: grid;
+  place-items: center;
+  min-height: 210px;
+  padding: 14px;
+  border-radius: var(--r);
+  background: linear-gradient(180deg, #222742 0%, #161922 100%);
+  border: 1px solid var(--border);
+}
+
+.stageControls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ctrlRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ctrlLabel {
+  flex: none;
+  width: 40px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+  padding-top: 5px;
+}
+
+.ctrlBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ctrlBtn,
+.ctrlBtnOn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrlBtn:hover {
+  color: var(--text);
+  border-color: var(--text-faint);
+}
+
+.ctrlBtnOn {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.previewGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.previewTitle {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.previewThumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.previewThumb {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.previewThumb canvas {
+  image-rendering: pixelated;
+  height: 110px;
+  width: auto;
+  border-radius: var(--r-sm);
+  background: linear-gradient(180deg, #222742 0%, #161922 100%);
+  border: 1px solid var(--border);
+}
+
+.previewThumb figcaption {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 .outfitPreview {
   display: flex;
   flex-wrap: wrap;

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import styles from "./glass-city.module.css";
-import AvatarCanvas from "./AvatarCanvas";
+import AvatarStage from "./AvatarStage";
 import ItemCombobox from "./ItemCombobox";
 import ShoppingCart from "./ShoppingCart";
 import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS } from "./lib/game-data";
@@ -243,7 +243,7 @@ export default function OutfitBuilder({
         })}
 
         <h3 className={styles.sideTitle}>아바타 미리보기</h3>
-        <AvatarCanvas
+        <AvatarStage
           head={headItem}
           body={bodyItem}
           accessories={accessoryItems}

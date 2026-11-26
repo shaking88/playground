@@ -453,43 +453,172 @@ export interface RenderResult {
   drewHead: boolean;
 }
 
-/**
- * canvas 에 정면 아바타를 그린다.
- *
- * 몸을 먼저 그리고, 몸의 slot 1(목)에 머리를 얹는다. 둘 중 하나만 있어도 그린다.
- * 리그를 못 찾으면 그 부위는 건너뛴다.
- */
-export async function renderAvatar(
-  canvas: HTMLCanvasElement,
-  opts: RenderOptions,
-): Promise<RenderResult> {
-  const scale = opts.scale ?? 3;
-  const result: RenderResult = { ok: false, drewBody: false, drewHead: false };
+/** 방향(facing): 0 앞 · 1 오른쪽 · 2 뒤 · 3 왼쪽 (게임 facingNames 순서). */
+export const FACINGS = ["앞", "오른쪽", "뒤", "왼쪽"] as const;
 
+/** 한 동작(가만히·걷기·제스처). 방향별 프레임(포즈 인덱스) 목록을 들고 있다. */
+export interface AvatarAction {
+  id: string;
+  label: string;
+  loop: boolean;
+  /** [facing][frame] = 포즈 인덱스. */
+  framesByFacing: number[][];
+}
+
+/** 로드된 아바타(아틀라스·리그 + 동작·표정 정보). 프레임마다 다시 그릴 때 재사용한다. */
+export interface LoadedAvatar {
+  body: Loaded | null;
+  head: Loaded | null;
+  held: Loaded | null;
+  accs: (Loaded | null)[];
+  accMeta: RenderAccessory[];
+  actions: AvatarAction[];
+  moods: { idx: number; label: string }[];
+  frameDurationMs: number;
+  ok: boolean;
+}
+
+interface BodyMeta {
+  frameDurationMs?: number;
+  animations?: {
+    idle?: number[];
+    walk?: { frames: number[]; loop?: boolean }[];
+    gestures?: Record<string, { frames: number[]; loop?: boolean }[]>;
+  };
+}
+
+const metaCache = new Map<string, Promise<BodyMeta | null>>();
+
+/** 몸 메타(동작 시퀀스)를 받는다. rig 경로에서 /rigs/ 를 빼면 메타 경로다. */
+function loadBodyMeta(rigMetaPath: string): Promise<BodyMeta | null> {
+  const metaPath = rigMetaPath.replace("/rigs/", "/");
+  if (metaPath === rigMetaPath) return Promise.resolve(null);
+  let p = metaCache.get(metaPath);
+  if (!p) {
+    p = fetch(src(metaPath))
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    metaCache.set(metaPath, p);
+  }
+  return p;
+}
+
+/** state·facing 으로 포즈 인덱스를 고른다. 포즈가 모자라면 앞(0)으로 되돌린다. */
+function poseFor(rig: Rig, stateIdx: number, facing: number): number {
+  const st = rig.states[stateIdx] ?? rig.states[0];
+  if (!st) return 0;
+  return st.poses[facing] ?? st.poses[0] ?? 0;
+}
+
+const MOOD_LABELS: Record<string, string> = {
+  normal: "보통",
+  neutral: "보통",
+  glad: "웃음",
+  happy: "웃음",
+  sad: "슬픔",
+  mad: "성냄",
+};
+
+const GESTURE_LABELS: Record<string, string> = {
+  jump_up: "점프",
+  stomp_internal_leg: "발 구르기",
+  "61451": "손인사",
+  "61452": "인사",
+  "61453": "반신반의",
+  "61455": "소개",
+};
+// UI 에 보여줄 동작 순서(없는 건 건너뜀).
+const ACTION_ORDER = ["idle", "walk", "g_jump_up", "g_61451", "g_61452", "g_61453", "g_61455", "g_stomp_internal_leg"];
+
+/** 몸 메타에서 동작 목록(가만히·걷기·제스처)을 만든다. */
+function buildActions(meta: BodyMeta | null, bodyRig: Rig | null): AvatarAction[] {
+  const facings = [0, 1, 2, 3];
+  const idlePer = facings.map((f) => [bodyRig ? poseFor(bodyRig, 0, f) : 0]);
+  const list: AvatarAction[] = [{ id: "idle", label: "가만히", loop: true, framesByFacing: idlePer }];
+  const anim = meta?.animations;
+  if (anim?.walk) {
+    list.push({
+      id: "walk",
+      label: "걷기",
+      loop: true,
+      framesByFacing: facings.map((f) => anim.walk![f]?.frames ?? idlePer[f]),
+    });
+  }
+  if (anim?.gestures) {
+    for (const [gid, perFacing] of Object.entries(anim.gestures)) {
+      list.push({
+        id: "g_" + gid,
+        label: GESTURE_LABELS[gid] ?? gid,
+        loop: !!perFacing[0]?.loop,
+        framesByFacing: facings.map((f) => perFacing[f]?.frames ?? idlePer[f]),
+      });
+    }
+  }
+  return list.sort((a, b) => {
+    const ia = ACTION_ORDER.indexOf(a.id);
+    const ib = ACTION_ORDER.indexOf(b.id);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+}
+
+/** 아바타를 한 번 로드한다(아틀라스·리그 + 동작·표정). 프레임 그리기는 drawAvatarFrame 로. */
+export async function loadAvatar(opts: RenderOptions): Promise<LoadedAvatar> {
+  const empty: LoadedAvatar = {
+    body: null, head: null, held: null, accs: [], accMeta: [],
+    actions: [], moods: [], frameDurationMs: 175, ok: false,
+  };
   const bodyEntry = opts.body ? resolve("body", opts.body.classNumber, opts.body.style) : null;
   const headEntry = opts.head ? resolve("head", opts.head.classNumber, opts.head.style) : null;
-  if (!bodyEntry && !headEntry) return result;
+  if (!bodyEntry && !headEntry) return empty;
 
-  // 장식은 머리가 있을 때만 (머리 슬롯에 붙는다).
   const accEntries = headEntry
     ? (opts.accessories ?? [])
         .map((a) => ({ a, entry: REGISTRY[`item:${a.classNumber}:${a.style}`] }))
         .filter((x) => x.entry)
     : [];
-
   const heldMeta = opts.held ? HELD[String(opts.held.style)]?.metadata : undefined;
-
   const bodySprays = opts.bodySprays ?? {};
-  const [body, head, held, ...accs] = await Promise.all([
+
+  const [body, head, held, meta, ...accs] = await Promise.all([
     bodyEntry ? loadBody(bodyEntry, bodySprays) : Promise.resolve(null),
     headEntry ? loadPart(headEntry, headSlotColor(opts.headSprays)) : Promise.resolve(null),
     heldMeta ? loadHeld(heldMeta, opts.heldSpray) : Promise.resolve(null),
+    bodyEntry ? loadBodyMeta(bodyEntry.metadata) : Promise.resolve(null),
     ...accEntries.map((x) => loadPart(x.entry!, accSlotColor(x.a.spray))),
   ]);
 
-  // 캔버스 크기: 몸 기준. 위쪽은 모자·장식이 들어가도록 여백을 둔다.
+  const moods = (head?.rig.states ?? []).map((s, i) => ({
+    idx: i,
+    label: MOOD_LABELS[s.name] ?? s.name,
+  }));
+  // 중복 라벨(같은 표정 여러 state) 정리: 처음 나온 것만.
+  const seen = new Set<string>();
+  const uniqMoods = moods.filter((m) => (seen.has(m.label) ? false : (seen.add(m.label), true)));
+
+  return {
+    body, head, held,
+    accs: accs as (Loaded | null)[],
+    accMeta: accEntries.map((x) => x.a),
+    actions: buildActions(meta, body?.rig ?? null),
+    moods: uniqMoods.length ? uniqMoods : [{ idx: 0, label: "보통" }],
+    frameDurationMs: meta?.frameDurationMs ?? 175,
+    ok: !!(body || head),
+  };
+}
+
+/** 로드된 아바타의 한 프레임을 그린다(방향·표정·몸 포즈 지정). */
+export function drawAvatarFrame(
+  canvas: HTMLCanvasElement,
+  la: LoadedAvatar,
+  view: { facing?: number; mood?: number; bodyPose?: number },
+  scale = 1,
+): RenderResult {
+  const result: RenderResult = { ok: false, drewBody: false, drewHead: false };
+  const facing = view.facing ?? 0;
+  const mood = view.mood ?? 0;
+
   const boxW = 92;
-  const boxH = 200; // 위쪽에 모자·장식 여백 포함
+  const boxH = 200;
   canvas.width = boxW * scale;
   canvas.height = boxH * scale;
   const ctx = canvas.getContext("2d");
@@ -499,42 +628,49 @@ export async function renderAvatar(
   ctx.scale(scale, scale);
 
   const ax = boxW / 2;
-  const ay = boxH - 8; // 발이 바닥 가까이
+  const ay = boxH - 8;
 
-  // 정면(facing 0) 포즈.
-  const frontPose = (rig: Rig) => rig.states[0]?.poses[0] ?? 0;
-
-  // 머리를 얹고, 장식을 머리 슬롯에 건다(게임과 같은 anchor-at-slot 방식).
-  // 모자 0 정수리 / 안경 1 눈 / 귀걸이·목걸이 2 턱. 목걸이·스카프는 턱에서 가슴으로 늘어진다.
   const placeAccessories = (headSlots: Record<number, { x: number; y: number }>) => {
-    accEntries.forEach((x, i) => {
-      const acc = accs[i];
+    la.accMeta.forEach((a, i) => {
+      const acc = la.accs[i];
       if (!acc) return;
-      const target = headSlots[x.a.headSlot] ?? headSlots[0];
-      if (target) drawRig(ctx, acc, frontPose(acc.rig), target.x, target.y);
+      const target = headSlots[a.headSlot] ?? headSlots[0];
+      if (target) drawRig(ctx, acc, poseFor(acc.rig, 0, facing), target.x, target.y);
     });
   };
 
-  if (body) {
-    const slots = drawRig(ctx, body, frontPose(body.rig), ax, ay);
+  if (la.body) {
+    const bodyPose = view.bodyPose ?? poseFor(la.body.rig, 0, facing);
+    const slots = drawRig(ctx, la.body, bodyPose, ax, ay);
     result.drewBody = true;
-    const neck = slots[1] ?? null; // 몸의 slot 1 = 머리 자리
-    if (head && neck) {
-      const headSlots = drawRig(ctx, head, frontPose(head.rig), neck.x, neck.y);
+    const neck = slots[1] ?? null;
+    if (la.head && neck) {
+      const headSlots = drawRig(ctx, la.head, poseFor(la.head.rig, mood, facing), neck.x, neck.y);
       result.drewHead = true;
       placeAccessories(headSlots);
     }
-    // 손에 든 아이템 — 몸의 손 슬롯(0)에 건다.
     const hand = slots[0];
-    if (held && hand) drawRig(ctx, held, frontPose(held.rig), hand.x, hand.y);
-  } else if (head) {
-    const headSlots = drawRig(ctx, head, frontPose(head.rig), ax, ay - 90);
+    if (la.held && hand) drawRig(ctx, la.held, poseFor(la.held.rig, 0, facing), hand.x, hand.y);
+  } else if (la.head) {
+    const headSlots = drawRig(ctx, la.head, poseFor(la.head.rig, mood, facing), ax, ay - 90);
     result.drewHead = true;
     placeAccessories(headSlots);
   }
 
   result.ok = result.drewBody || result.drewHead;
   return result;
+}
+
+/**
+ * canvas 에 정면 아바타를 한 번 그린다(정적). 애니메이션은 loadAvatar + drawAvatarFrame 사용.
+ */
+export async function renderAvatar(
+  canvas: HTMLCanvasElement,
+  opts: RenderOptions,
+): Promise<RenderResult> {
+  const la = await loadAvatar(opts);
+  if (!la.ok) return { ok: false, drewBody: false, drewHead: false };
+  return drawAvatarFrame(canvas, la, { facing: 0, mood: 0 }, opts.scale ?? 3);
 }
 
 /** 이 아이템을 아바타로 그릴 수 있는지(리그가 있는지). */
