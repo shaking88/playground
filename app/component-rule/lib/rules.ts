@@ -24,6 +24,8 @@ export interface Rule {
   why: string[];
   /** 언제 무엇을 써야 하나. */
   pick: { when: string; use: string }[];
+  /** (선택) 값의 종류 → 쓸 요소 매핑표. */
+  valueMap?: { type: string; use: string }[];
   bad: CodeExample;
   good: CodeExample;
   /** 라이브 데모가 있는지(demos.tsx 에 같은 id 로 등록). */
@@ -32,48 +34,55 @@ export interface Rule {
 
 export const RULES: Rule[] = [
   {
-    id: "button-vs-checkbox",
-    title: "버튼 vs 체크박스 / 스위치",
-    summary: "눌렀을 때 on/off 상태가 '남으면' 버튼이 아니다. 값(true/false)을 갖는 건 체크박스·스위치다.",
-    symptom: "버튼을 체크박스처럼 꾸며 놓고 onClick 으로 boolean 을 토글한다.",
+    id: "button-vs-input",
+    title: "버튼(command) vs 입력(input)",
+    summary: "값·상태를 담아야 하면 버튼이 아니다. 버튼은 '동작(command)'이고, 값을 받는 건 '입력(input)'이다.",
+    symptom: "버튼을 체크박스·토글처럼 꾸며 놓고 onClick 으로 값을 토글/보관한다.",
     why: [
-      "버튼은 '동작 트리거'지, 그 자체로 켜짐/꺼짐 상태를 의미하지 않는다.",
-      "스크린리더가 버튼의 체크 상태를 읽어 주지 않는다 → 사용자는 지금 켜졌는지 알 수 없다.",
-      "체크박스·스위치는 checked 상태를 네이티브로 갖고, 읽히고, 폼으로 전송된다.",
-      "키보드(스페이스 토글)·폼 연동·라벨 연결이 공짜로 따라온다.",
+      "ARIA는 위젯을 command(동작 — 버튼·링크)와 input(값을 받는 것 — 체크박스·라디오·슬라이더…)으로 나눈다. 버튼은 명세상 '입력 데이터를 받지 않는' command 다.",
+      "버튼은 그 자체로 켜짐/선택됨/입력값을 의미하지 않는다 → 스크린리더가 상태·값을 읽어 주지 않는다.",
+      "input 류는 checked·value 를 네이티브로 갖고, 읽히고, 폼으로 전송되고, 키보드 조작이 공짜다.",
+      "버튼으로 흉내 내면 그 전부를 직접 재구현해야 한다 (= 결국 input 재발명).",
     ],
     pick: [
-      { when: "여러 개를 독립적으로 선택 (약관 동의, 옵션)", use: "<input type=\"checkbox\">" },
-      { when: "즉시 적용되는 켜기/끄기 (알림 on/off)", use: "role=\"switch\" + aria-checked" },
-      { when: "그냥 동작을 한 번 실행", use: "<button>" },
+      { when: "눌러서 동작을 한 번 실행", use: "<button>" },
+      { when: "값·상태를 담아야 함", use: "값 타입에 맞는 input (아래 표)" },
+    ],
+    valueMap: [
+      { type: "boolean 하나 (on/off)", use: "checkbox / role=switch" },
+      { type: "여럿 중 하나", use: "radio / select" },
+      { type: "여럿 중 여러 개", use: "checkbox 그룹" },
+      { type: "숫자", use: "type=number / type=range(슬라이더)" },
+      { type: "텍스트", use: "type=text / textarea" },
+      { type: "날짜·색·파일", use: "type=date / color / file" },
     ],
     bad: {
-      label: "❌ 버튼을 체크박스처럼",
-      code: `function Agree() {
+      label: "❌ 버튼으로 값을 표현",
+      code: `function Notify() {
   const [on, setOn] = useState(false);
   return (
     <button
-      className="checkbox-looking"
+      className="switch-looking"
       onClick={() => setOn(!on)}
     >
-      {on ? "✓" : ""} 약관 동의
+      {on ? "ON" : "OFF"} 알림
     </button>
   );
 }`,
     },
     good: {
-      label: "✅ 체크박스",
-      code: `function Agree() {
+      label: "✅ 값 타입에 맞는 input",
+      code: `function Notify() {
   const [on, setOn] = useState(false);
   return (
-    <label>
-      <input
-        type="checkbox"
-        checked={on}
-        onChange={(e) => setOn(e.target.checked)}
-      />
-      약관 동의
-    </label>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => setOn(!on)}
+    >
+      알림 {on ? "켜짐" : "꺼짐"}
+    </button>
   );
 }`,
     },
@@ -163,7 +172,7 @@ export const RULES: Rule[] = [
   aria-pressed={selected}
   onClick={toggle}
 >
-  디자인
+  옵션 A
 </button>`,
     },
     good: {
@@ -174,12 +183,12 @@ export const RULES: Rule[] = [
     checked={selected}
     onChange={toggle}
   />
-  디자인
+  옵션 A
 </label>
 
-// 제거 가능한 입력 칩
+// 제거 가능한 입력 칩(토큰)
 <span className="chip">
-  user@mail.com
+  항목 A
   <button type="button" aria-label="제거" onClick={remove}>
     ×
   </button>

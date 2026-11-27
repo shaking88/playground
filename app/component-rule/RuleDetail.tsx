@@ -27,6 +27,30 @@ export default function RuleDetail({ rule }: { rule: Rule }) {
         <CodePanel tone="good" label={rule.good.label} code={rule.good.code} copyable />
       </div>
 
+      {rule.valueMap && (
+        <section className={styles.valueBox}>
+          <h2 className={styles.subhead}>값의 종류에 맞는 입력(input)</h2>
+          <table className={styles.valueTable}>
+            <thead>
+              <tr>
+                <th>담아야 하는 값</th>
+                <th>쓸 요소</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rule.valueMap.map((v, i) => (
+                <tr key={i}>
+                  <td>{v.type}</td>
+                  <td>
+                    <code>{v.use}</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       <div className={styles.twoCol}>
         <section>
           <h2 className={styles.subhead}>왜 틀렸나</h2>

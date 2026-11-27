@@ -5,35 +5,55 @@ import styles from "./component-rule.module.css";
 
 /** 각 룰의 '✅ 올바른 버전'을 실제로 눌러볼 수 있는 라이브 데모. id 는 rules.ts 와 맞춘다. */
 export const DEMOS: Record<string, () => React.JSX.Element> = {
-  "button-vs-checkbox": CheckboxDemo,
+  "button-vs-input": InputDemo,
   "div-vs-button": ButtonDemo,
   "link-vs-button": LinkVsButtonDemo,
   "chip-vs-button": ChipDemo,
 };
 
-function CheckboxDemo() {
+function InputDemo() {
   const [agree, setAgree] = useState(false);
   const [alarm, setAlarm] = useState(true);
-  return (
-    <div className={styles.demoRow}>
-      <label className={styles.demoCheck}>
-        <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-        약관 동의 <small>(체크박스)</small>
-      </label>
+  const [plan, setPlan] = useState("A");
+  const [vol, setVol] = useState(60);
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={alarm}
-        className={styles.demoSwitch}
-        data-on={alarm}
-        onClick={() => setAlarm((v) => !v)}
-      >
-        <span className={styles.demoSwitchTrack} aria-hidden="true">
-          <span className={styles.demoSwitchThumb} />
-        </span>
-        알림 {alarm ? "켜짐" : "꺼짐"} <small>(스위치)</small>
-      </button>
+  return (
+    <div className={styles.demoCol}>
+      <div className={styles.demoRow}>
+        <label className={styles.demoCheck}>
+          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+          약관 동의 <small>(checkbox)</small>
+        </label>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={alarm}
+          className={styles.demoSwitch}
+          data-on={alarm}
+          onClick={() => setAlarm((v) => !v)}
+        >
+          <span className={styles.demoSwitchTrack} aria-hidden="true">
+            <span className={styles.demoSwitchThumb} />
+          </span>
+          알림 {alarm ? "켜짐" : "꺼짐"} <small>(switch)</small>
+        </button>
+      </div>
+
+      <fieldset className={styles.demoRadioSet}>
+        <legend>요금제 <small>(radio — 여럿 중 하나)</small></legend>
+        {["A", "B", "C"].map((p) => (
+          <label key={p} className={styles.demoCheck}>
+            <input type="radio" name="plan" value={p} checked={plan === p} onChange={() => setPlan(p)} />
+            플랜 {p}
+          </label>
+        ))}
+      </fieldset>
+
+      <label className={styles.demoRange}>
+        <span>볼륨 {vol} <small>(range — 숫자)</small></span>
+        <input type="range" min={0} max={100} value={vol} onChange={(e) => setVol(Number(e.target.value))} />
+      </label>
     </div>
   );
 }
@@ -59,7 +79,12 @@ function LinkVsButtonDemo() {
       <button type="button" className={styles.demoBtn} onClick={() => setMsg("삭제 동작 실행!")}>
         삭제 <small>(button · 동작)</small>
       </button>
-      <a className={styles.demoLink} href="https://developer.mozilla.org/ko/docs/Web/HTML/Element/a" target="_blank" rel="noreferrer">
+      <a
+        className={styles.demoLink}
+        href="https://developer.mozilla.org/ko/docs/Web/HTML/Element/a"
+        target="_blank"
+        rel="noreferrer"
+      >
         문서 열기 <small>(a · 이동 — 우클릭/새 탭 됨)</small>
       </a>
       {msg && <span className={styles.demoNote}>{msg}</span>}
@@ -67,11 +92,11 @@ function LinkVsButtonDemo() {
   );
 }
 
-const CHIPS = ["디자인", "개발", "기획", "QA"];
+const CHIPS = ["옵션 A", "옵션 B", "옵션 C", "옵션 D"];
 
 function ChipDemo() {
-  const [selected, setSelected] = useState<string[]>(["디자인"]);
-  const [tokens, setTokens] = useState(["user@mail.com", "team@mail.com"]);
+  const [selected, setSelected] = useState<string[]>(["옵션 A"]);
+  const [tokens, setTokens] = useState(["항목 A", "항목 B"]);
   const toggle = (c: string) =>
     setSelected((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]));
 
@@ -80,11 +105,7 @@ function ChipDemo() {
       <div className={styles.demoChips}>
         {CHIPS.map((c) => (
           <label key={c} className={styles.filterChip} data-on={selected.includes(c)}>
-            <input
-              type="checkbox"
-              checked={selected.includes(c)}
-              onChange={() => toggle(c)}
-            />
+            <input type="checkbox" checked={selected.includes(c)} onChange={() => toggle(c)} />
             {c}
           </label>
         ))}
