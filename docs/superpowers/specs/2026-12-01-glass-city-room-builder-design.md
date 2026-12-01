@@ -83,7 +83,7 @@ screen_y = 210 + (position[1] - 20) / 480 * 152     // 바닥 띠에 선형 매�
 한 캔버스에 매 프레임 이 순서로 그린다.
 
 1. 벽지 — 231px 타일 가로 반복, `tintByLuminance`
-2. 바닥 — 640×152 중앙 정렬, `recolorBySlots` (mask 있음)
+2. 바닥 — 640×152 중앙 정렬, `recolorMasked` (mask 있음)
 3. 가구 — `position[1]` 오름차순
 4. 선택 표시 — 선택된 가구 외곽선
 
@@ -92,7 +92,7 @@ screen_y = 210 + (position[1] - 20) / 480 * 152     // 바닥 띠에 선형 매�
 ```
 리그 JSON → poses[0].parts → cels → 아틀라스에서 잘라 그림
       ↓ colorMap 이 있으면
-  슬롯·mask 있음 → recolorBySlots
+  슬롯·mask 있음 → recolorMasked
   없음          → tintByLuminance
 ```
 
