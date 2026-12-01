@@ -9,6 +9,8 @@ import type { CartLine } from "./lib/room";
 
 interface Props {
   cart: CartLine[];
+  /** 장바구니 키별로 "손으로 담은" 수량만. source가 both인 줄에서 입력칸에 보일 몫. */
+  manualQty: Map<string, number>;
   onRemove: (key: string) => void;
   onChangeQty: (key: string, qty: number) => void;
   onClear: () => void;
@@ -20,6 +22,7 @@ interface Props {
 
 export default function ShoppingCart({
   cart,
+  manualQty,
   onRemove,
   onChangeQty,
   onClear,
@@ -67,6 +70,11 @@ export default function ShoppingCart({
           {plan.lines.map((line) => {
             const { item, seller } = line;
             const source = sourceByKey.get(item.key) ?? "manual";
+            // both(손으로도 담고 방에도 놓음)는 합친 수량이 아니라 손으로 담은
+            // 몫만 입력칸에 보여준다 — 합친 수량을 그대로 보여주면 고칠 때마다
+            // 방 몫이 다시 얹혀 수량이 계속 불어난다. 나머지(방 몫)는 옆에 글로.
+            const manualAmount = manualQty.get(item.key) ?? line.qty;
+            const roomAmount = line.qty - manualAmount;
             return (
               <li key={item.key} className={styles.cartItem}>
                 <span className={styles.cartThumb}>
@@ -101,21 +109,28 @@ export default function ShoppingCart({
                       ×{line.qty}
                     </span>
                   ) : (
-                    <input
-                      type="number"
-                      min={1}
-                      value={line.qty}
-                      aria-label={`${item.name} 개수`}
-                      onChange={(e) => {
-                        // 숫자를 지우고 다시 입력하는 중(빈 문자열 → NaN)에는 아직
-                        // 반영하지 않는다. 그 순간 수량 0으로 잘못 전달되면 줄이
-                        // 사라져 버린다 — 지우는 동안은 현재 값을 유지한다.
-                        const next = Number(e.target.value);
-                        if (Number.isFinite(next) && next >= 1) {
-                          onChangeQty(item.key, next);
-                        }
-                      }}
-                    />
+                    <>
+                      <input
+                        type="number"
+                        min={1}
+                        value={manualAmount}
+                        aria-label={`${item.name} 개수`}
+                        onChange={(e) => {
+                          // 숫자를 지우고 다시 입력하는 중(빈 문자열 → NaN)에는 아직
+                          // 반영하지 않는다. 그 순간 수량 0으로 잘못 전달되면 줄이
+                          // 사라져 버린다 — 지우는 동안은 현재 값을 유지한다.
+                          const next = Number(e.target.value);
+                          if (Number.isFinite(next) && next >= 1) {
+                            onChangeQty(item.key, next);
+                          }
+                        }}
+                      />
+                      {source === "both" && (
+                        <span className={styles.qtyRoomNote} title="방에 놓은 개수가 더해져 있어요">
+                          + 방 {roomAmount}개
+                        </span>
+                      )}
+                    </>
                   )}
                 </span>
                 <span className={styles.cartPrice}>

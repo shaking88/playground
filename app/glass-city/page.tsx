@@ -82,6 +82,10 @@ export default function GlassCityPage() {
     [cart, placements],
   );
 
+  // source가 "both"인 줄(손으로도 담고 방에도 놓은 아이템)은 합친 수량이 아니라
+  // 손으로 담은 수량만 입력칸에 보여줘야 한다 — ShoppingCart 가 그 몫을 가려 쓴다.
+  const manualQty = useMemo(() => new Map(cart.map((l) => [l.key, l.qty])), [cart]);
+
   const toggleCart = useCallback((key: string) => {
     setCart((prev) => toggleLine(prev, key));
   }, []);
@@ -161,6 +165,7 @@ export default function GlassCityPage() {
           <OutfitBuilder
             onGoToRegion={goToRegion}
             cart={fullCart}
+            manualQty={manualQty}
             onAddToCart={addToCart}
             onRemoveFromCart={removeFromCart}
             onChangeQty={changeQty}

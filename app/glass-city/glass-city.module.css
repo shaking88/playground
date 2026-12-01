@@ -1301,6 +1301,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* source가 both인 줄: 입력칸 옆에 방에서 더해진 몫을 작게 보여준다. */
+.qtyRoomNote {
+  margin-left: 6px;
+  color: var(--text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .cartRemove {
   width: 26px;
   height: 26px;

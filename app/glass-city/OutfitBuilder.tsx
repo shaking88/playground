@@ -113,6 +113,8 @@ function loadSaved(): SavedOutfit[] {
 interface Props {
   onGoToRegion: (regionId: string) => void;
   cart: CartLine[];
+  /** 장바구니 키별로 "손으로 담은" 수량만. source가 both인 줄에서 몫을 가르는 데 쓴다. */
+  manualQty: Map<string, number>;
   onAddToCart: (keys: string[]) => void;
   onRemoveFromCart: (key: string) => void;
   onChangeQty: (key: string, qty: number) => void;
@@ -122,6 +124,7 @@ interface Props {
 export default function OutfitBuilder({
   onGoToRegion,
   cart,
+  manualQty,
   onAddToCart,
   onRemoveFromCart,
   onChangeQty,
@@ -303,6 +306,7 @@ export default function OutfitBuilder({
       <aside className={styles.outfitCart}>
         <ShoppingCart
           cart={cart}
+          manualQty={manualQty}
           onRemove={onRemoveFromCart}
           onChangeQty={onChangeQty}
           onClear={onClearCart}
