@@ -19,10 +19,9 @@ import { SLOTS, buildRenderOptions, outfitName } from "./lib/outfit";
 import type { Slot } from "./lib/outfit";
 import type { CartLine } from "./lib/room";
 
-// 코디에 쓸 후보는 "살 수 있는" 것만. 종류별로 미리 갈라 둔다.
+// 코디는 미리보기라 살 수 없는 아이템(옛 머리 등)도 입혀 본다. 종류별로 미리 갈라 둔다.
 const BY_KIND = new Map<string, CatalogItem[]>();
 for (const item of ALL_ITEMS) {
-  if (item.notSold) continue;
   const list = BY_KIND.get(item.kind) ?? BY_KIND.set(item.kind, []).get(item.kind)!;
   list.push(item);
 }
@@ -38,7 +37,7 @@ for (const item of BY_KIND.get("accessory") ?? []) {
 }
 
 // 손에 드는 것: 물건·수납·종이·주사위.
-const HELD_OPTIONS = ALL_ITEMS.filter((i) => !i.notSold && isHoldable(i)).sort((a, b) =>
+const HELD_OPTIONS = ALL_ITEMS.filter((i) => isHoldable(i)).sort((a, b) =>
   a.name.localeCompare(b.name),
 );
 

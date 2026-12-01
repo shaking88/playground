@@ -206,7 +206,8 @@ export function partCoords(
   // bundle:/stock: 형식은 style 만 있다. 종류로 classNumber 를 메운다.
   const m2 = /^(?:bundle|stock):(\d+):/.exec(item.key);
   if (m2) {
-    const cn = item.kind === "head" ? 8 : item.kind === "body" ? 3 : null;
+    const cn =
+      item.kind === "head" ? 8 : item.kind === "body" ? 3 : item.kind === "accessory" ? 116 : null;
     if (cn !== null) return { classNumber: cn, style: Number(m2[1]) };
   }
   return null;

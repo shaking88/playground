@@ -1,7 +1,8 @@
 import furnitureFile from "./data/furniture.json";
 import heldItems from "./data/held-items.json";
+import rigRegistryFile from "./data/rig-registry.json";
 import { loadImg, src } from "./asset";
-import { ALL_ITEMS, normalizeKind, partCoords } from "./game-data";
+import { ALL_ITEMS, ASSET_ORIGIN, partCoords } from "./game-data";
 import type { CatalogItem } from "./game-data";
 // 가구 리그에는 마스크가 없어 밝기 리컬러만 쓴다. recolorMasked 는 방 바닥용이고
 // room-render.ts 가 쓴다 — 여기서 import 하면 안 쓰는 import 가 되어 lint 가 막는다.
@@ -17,11 +18,21 @@ export interface FurnitureEntry {
   portrait: string;
 }
 
+/** rig-registry.json 한 항목. 아바타가 쓰는 머리·장식·몸 리그와 같은 꼴이다(avatar.ts 참고). */
+interface RegistryEntry {
+  metadata: string;
+  atlas: string;
+  defaults: number[];
+}
+
 const RIGS = furnitureFile.items as Record<string, FurnitureEntry>;
 const HELD = (heldItems.items ?? {}) as Record<
   string,
   { classNumber: number; metadata: string }
 >;
+const REGISTRY = rigRegistryFile.rigs as Record<string, RegistryEntry>;
+/** 레지스트리 키의 종류 접두사. 머리·장식·몸 어디서 왔는지 모르니 셋 다 시도한다. */
+const REGISTRY_PREFIXES = ["head", "item", "body"] as const;
 
 /**
  * 카탈로그 키가 숫자 좌표 없이 글자 SKU 그대로인 아이템의 classNumber:style.
@@ -43,42 +54,72 @@ const LITERAL_SKU_COORDS: Record<string, { classNumber: number; style: number }>
 };
 
 /**
- * 방 바닥에 놓을 수 있는 종류.
+ * 방 바닥에 놓을 수 있는지.
  *
- * 게임은 바닥에 놓인 물건을 `groundItems` 로 들고, 그중 `paintable` 인 것만
- * 집용 스프레이로 칠할 수 있다. 어떤 게 paintable 인지는 서버가 정해서 카탈로그
- * 만으로는 모른다. 그래서 종류로만 가린다.
+ * 게임에서는 머리든 장식이든 스프레이든 카탈로그의 무엇이든 방바닥에 내려놓을 수
+ * 있다(바닥에 놓인 물건을 서버는 종류 가리지 않고 `groundItems` 로 들고, 그중
+ * `paintable` 인 것만 집용 스프레이로 칠한다 — 어떤 게 paintable 인지는 서버가
+ * 정해서 카탈로그만으로는 모르니 애초에 종류로 거를 수 없다). 그래서 더는 종류로
+ * 가리지 않고 카탈로그 아이템이면 전부 놓을 수 있다고 본다.
  */
-const PLACEABLE_KINDS = new Set(["furniture", "container", "object", "paper", "dice"]);
-
 export function isPlaceable(item: CatalogItem): boolean {
-  return PLACEABLE_KINDS.has(item.kind) || PLACEABLE_KINDS.has(normalizeKind(item.kind));
+  return item.key !== "";
 }
 
-/** 방에 놓을 수 있는 카탈로그 아이템. */
+/** 방에 놓을 수 있는 카탈로그 아이템 — 전체 카탈로그. */
 export const PLACEABLE_ITEMS: CatalogItem[] = ALL_ITEMS.filter(isPlaceable);
+
+/** rigFor 가 돌려주는 리그 정보. 레지스트리에서 찾으면 atlas·defaults 도 함께 온다. */
+export interface RigInfo {
+  metadata: string;
+  portrait?: string;
+  /** 레지스트리 항목의 아틀라스 경로. loadSprite 가 리그 JSON 에 atlas 가 없을 때 쓴다. */
+  atlas?: string;
+  defaults?: number[];
+  /** 어느 소스에서 찾았는지(테스트 리포팅·디버깅용). */
+  source: "furniture" | "held" | "registry";
+}
 
 /**
  * 아이템의 리그를 찾는다.
  *
- * 두 곳을 본다. 대부분은 가구·소품 레지스트리에 `classNumber:style` 로 있고,
- * 풍선(class 902)만 거기 없이 held-items 를 거쳐 /data/balloon-rig.json 에 있다.
- * 레지스트리만 보면 풍선이 빠진다.
+ * 순서대로 본다.
+ *   1. 가구·소품 레지스트리(furniture.json) — `classNumber:style` 로 가장 많이 맞는다.
+ *   2. held-items.json — 풍선(class 902)처럼 손 아이템 쪽에만 있는 것.
+ *   3. LITERAL_SKU_COORDS — "얼음 상자"처럼 카탈로그 키가 글자 SKU 그대로라
+ *      partCoords 가 좌표를 못 뽑는 아이템의 별명 좌표.
+ *   4. rig-registry.json — 아바타가 쓰는 머리·장식·몸 리그. 키에 종류 접두사
+ *      (head/item/body)가 붙어 있어 셋 다 시도한다. 머리·장식·스프레이도 이제
+ *      방에 놓을 수 있으니 이 레지스트리까지 봐야 리그를 찾을 수 있다.
  *
  * "얼음 상자"처럼 카탈로그 키가 글자 SKU 그대로라 partCoords 가 좌표를 못 뽑는
  * 아이템도 드물게 있다. partCoords 가 null 을 줄 때만 LITERAL_SKU_COORDS 를
  * 봐서, 보통 아이템의 숫자 키가 레지스트리에 없는 경우(추출 누락 등)는 여전히
  * null 로 떨어져 테스트가 잡는다.
  */
-export function rigFor(item: CatalogItem): { metadata: string; portrait?: string } | null {
-  if (!isPlaceable(item)) return null;
+export function rigFor(item: CatalogItem): RigInfo | null {
   const c = partCoords(item) ?? LITERAL_SKU_COORDS[item.key];
   if (!c) return null;
   const direct = RIGS[`${c.classNumber}:${c.style}`];
-  if (direct) return direct;
+  if (direct) return { ...direct, source: "furniture" };
   const held = HELD[String(c.style)];
-  if (held) return { metadata: held.metadata };
+  if (held) return { metadata: held.metadata, source: "held" };
+  for (const prefix of REGISTRY_PREFIXES) {
+    const reg = REGISTRY[`${prefix}:${c.classNumber}:${c.style}`];
+    if (reg) return { metadata: reg.metadata, atlas: reg.atlas, defaults: reg.defaults, source: "registry" };
+  }
   return null;
+}
+
+/**
+ * 리그가 전혀 없는 아이템(상품 썸네일만 있는 몇몇)을 위한 fallback 경로.
+ *
+ * item.image 는 `ASSET_ORIGIN + 상대경로` 꼴이라, 같은 출처 프록시(asset.ts 의
+ * src())를 타려면 ASSET_ORIGIN 을 떼어낸 상대경로가 필요하다.
+ */
+function thumbnailPath(item: CatalogItem): string | null {
+  if (!item.image) return null;
+  return item.image.startsWith(ASSET_ORIGIN) ? item.image.slice(ASSET_ORIGIN.length) : item.image;
 }
 
 interface Cel {
@@ -134,10 +175,26 @@ function poseFor(rig: Rig, facing: number): Pose {
 }
 
 /**
+ * 리그가 전혀 없는 아이템을 위한 가짜 리그. 상품 썸네일 이미지 한 장을 통째로
+ * 한 칸(cel)짜리 포즈로 삼는다 — 게임 스프라이트가 아니라 상품 썸네일이라
+ * 앞뒤·방향 구분 없이 늘 같은 그림이 나온다. 앵커는 바닥 중앙으로 둔다.
+ */
+function thumbnailRig(w: number, h: number): Rig {
+  return {
+    cels: [{ x: 0, y: 0, w, h }],
+    poses: [{ w, h, anchorX: w / 2, anchorY: h, parts: [{ frame: 0, x: 0, y: 0, flags: 0 }] }],
+    states: [],
+  };
+}
+
+/**
  * 가구 한 개를 캔버스 한 장으로 그려 캐시한다.
  *
  * 색이 있으면 아틀라스를 먼저 리컬러한다. 마스크가 있는 스프라이트는 슬롯만
  * 골라 칠하고, 없으면 밝기 기준으로 칠한다 — 게임의 판정과 같다.
+ *
+ * 리그가 전혀 없는 아이템(상품 썸네일만 있는 몇몇)은 상품 썸네일을 한 칸짜리
+ * 스프라이트로 그린다 — 게임 스프라이트가 아니라 상품 썸네일이라는 점만 다르다.
  */
 export async function loadSprite(
   item: CatalogItem,
@@ -149,12 +206,27 @@ export async function loadSprite(
   if (hit) return hit;
 
   const entry = rigFor(item);
-  if (!entry) throw new Error(`${item.name} 의 리그를 못 찾음`);
+  let rig: Rig;
+  let atlas: CanvasImageSource;
 
-  const rig = await loadRig(entry.metadata);
-  const atlasPath = rig.atlas ?? entry.portrait;
-  if (!atlasPath) throw new Error(`${item.name} 의 아틀라스 경로가 없음`);
-  const atlas = await loadImg(src(atlasPath));
+  if (entry) {
+    const fetchedRig = await loadRig(entry.metadata);
+    // 아틀라스 경로는 리그 JSON 안(가구 리그)이나 레지스트리 항목(머리·장식·몸)에
+    // 있다. 레지스트리 항목은 portrait 가 없고 atlas 로 들고 있다 — avatar.ts 와
+    // 같은 자리에서 같은 값을 읽는다.
+    const atlasPath = fetchedRig.atlas ?? entry.atlas ?? entry.portrait;
+    if (!atlasPath) throw new Error(`${item.name} 의 아틀라스 경로가 없음`);
+    rig = fetchedRig;
+    atlas = await loadImg(src(atlasPath));
+  } else {
+    // 리그가 전혀 없는 아이템. 상품 썸네일(CatalogItem.image)로 대신한다 —
+    // 게임 스프라이트가 아니라 상품 썸네일이라는 뜻이다.
+    const path = thumbnailPath(item);
+    if (!path) throw new Error(`${item.name} 의 리그도 썸네일도 없음`);
+    const img = await loadImg(src(path));
+    rig = thumbnailRig(img.width, img.height);
+    atlas = img;
+  }
 
   // 색이 있으면 아틀라스를 먼저 칠한다. 가구 리그에는 마스크가 없어 밝기 기준으로 간다.
   // 가구는 집용 스프레이로 칠하므로 16칸 전체를 그라데이션으로 쓴다.

@@ -275,7 +275,7 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
       </section>
 
       <aside className={styles.roomSide}>
-        <h3 className={styles.sideTitle}>가구 놓기</h3>
+        <h3 className={styles.sideTitle}>아이템 놓기</h3>
         <ItemCombobox
           options={PLACEABLE_ITEMS}
           value=""
@@ -283,7 +283,7 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
             const item = itemByKey.get(key);
             if (item) place(item);
           }}
-          placeholder="가구·수납·물건 찾기"
+          placeholder="아이템 찾기"
         />
 
         <h3 className={styles.sideTitle}>배치한 가구 {placements.length}개</h3>

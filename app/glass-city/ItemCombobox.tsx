@@ -4,8 +4,6 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import styles from "./glass-city.module.css";
 import type { CatalogItem } from "./lib/game-data";
 
-const MAX_SHOWN = 60;
-
 interface Props {
   options: CatalogItem[];
   value: string;
@@ -42,10 +40,10 @@ export default function ItemCombobox({ options, value, onChange, placeholder }: 
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
+  // 목록은 열려 있을 때만 그려지니 다 보여줘도 괜찮다(최대 500여 개).
   const matches = useMemo(() => {
     const q = query.trim();
-    const list = q ? options.filter((o) => o.name.includes(q)) : options;
-    return list.slice(0, MAX_SHOWN);
+    return q ? options.filter((o) => o.name.includes(q)) : options;
   }, [options, query]);
 
   function choose(item: CatalogItem) {
@@ -134,6 +132,7 @@ export default function ItemCombobox({ options, value, onChange, placeholder }: 
                   <span className={styles.comboThumb} />
                 )}
                 <span className={styles.comboName}>{o.name}</span>
+                {o.notSold && <span className={styles.comboNotSold}>미판매</span>}
                 {o.price !== null && (
                   <span className={styles.comboPrice}>{o.price.toLocaleString()}T</span>
                 )}

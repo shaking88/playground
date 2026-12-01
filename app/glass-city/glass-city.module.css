@@ -1741,6 +1741,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 어디서도 안 파는 아이템(코디 미리보기 전용) 표시. */
+.comboNotSold {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
 .slotClear {
   width: 26px;
   height: 26px;
