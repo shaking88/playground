@@ -33,3 +33,42 @@ export function clampX(x: number): number {
 export function clampY(y: number): number {
   return clamp(y, BOUNDS.y[0], BOUNDS.y[1]);
 }
+
+/** 방에 놓은 가구 한 개. */
+export interface Placement {
+  /** 배치 인스턴스 고유 id. 같은 가구를 여러 개 놓을 수 있다. */
+  id: string;
+  /** 카탈로그 아이템 키(game-data 의 CatalogItem.key). */
+  itemKey: string;
+  /** 방 좌표 좌우. */
+  x: number;
+  /** 방 좌표 앞뒤. 클수록 앞(화면 아래). */
+  y: number;
+  /** 바라보는 방향 0~3. */
+  facing: number;
+  /** 집용 스프레이 colorMap 16칸. null 이면 가구 기본색. */
+  colorMap: number[] | null;
+}
+
+/**
+ * 방 좌표를 캔버스 좌표로 옮긴다.
+ *
+ * 좌우는 그대로 쓰고, 앞뒤(20~500)를 바닥 띠 높이(152px)에 선형으로 깐다.
+ * 원작은 깊이에 따라 스프라이트를 확대·축소하지 않으므로 배율은 두지 않는다.
+ */
+export function toScreen(x: number, y: number): { sx: number; sy: number } {
+  const [y0, y1] = BOUNDS.y;
+  const t = (clampY(y) - y0) / (y1 - y0);
+  return { sx: clampX(x), sy: Math.round(FLOOR_TOP + t * FLOOR_H) };
+}
+
+/** 그리는 순서 비교. 앞뒤가 작은 것부터(뒤에서 앞으로). */
+export function byDepth(a: Placement, b: Placement): number {
+  if (a.y !== b.y) return a.y - b.y;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** 그리는 순서대로 정렬한 새 배열. */
+export function sortedForDraw(ps: Placement[]): Placement[] {
+  return [...ps].sort(byDepth);
+}
