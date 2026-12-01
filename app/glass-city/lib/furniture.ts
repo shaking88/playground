@@ -23,14 +23,23 @@ const HELD = (heldItems.items ?? {}) as Record<
 >;
 
 /**
- * 이름으로도 리그를 찾을 수 있게 색인한다.
+ * 카탈로그 키가 숫자 좌표 없이 글자 SKU 그대로인 아이템의 classNumber:style.
  *
- * "얼음 상자" 같은 아이템은 카탈로그 키가 숫자 좌표 없이 글자 SKU 그대로
- * (`container-ice-chest`)라 partCoords 로 classNumber:style 을 못 뽑는다.
- * 레지스트리 쪽 이름은 겹치는 경우가 있어(같은 "왕관"이 두 style) 모호한
- * 색인이지만, 좌표가 아예 없을 때의 마지막 수단으로만 쓴다.
+ * "얼음 상자"는 카탈로그에 상품으로 안 실려 있고 vendors.json 의 번들 SKU
+ * (`container-ice-chest`) 로만 들어온다. 그래서 CatalogItem.key 가 그 SKU
+ * 문자열 그대로라 partCoords(`/^(\d+):(\d+):/`)로는 좌표를 못 뽑는다 —
+ * partCoords 자체나 furniture.json 추출의 문제가 아니다.
+ *
+ * 이름으로 레지스트리를 찾는 대안도 생각했지만 레지스트리에 이름이 겹치는
+ * 경우가 있어(지금도 "왕관"·"오라클 책"이 각각 두 style) 엉뚱한 리그로
+ * 잘못 연결될 위험이 있다. 그 자체 키로 좌표를 못 찾는 아이템은 드물어서,
+ * 생길 때마다 여기 한 줄씩 보태는 게 안전하다 — partCoords 가 null 을 줄
+ * 때만 쓰고, 보통의 숫자 키 미스(추출 누락 등)는 그대로 null 로 떨어지게
+ * 둬서 테스트가 잡게 한다.
  */
-const RIGS_BY_NAME = new Map(Object.values(RIGS).map((entry) => [entry.name, entry]));
+const LITERAL_SKU_COORDS: Record<string, { classNumber: number; style: number }> = {
+  "container-ice-chest": { classNumber: 901, style: 431 },
+};
 
 /** 리그·스프라이트는 CORS 가 막혀 있어 같은 출처 프록시로 받는다. */
 const PROXY = "/glass-city/asset";
@@ -60,18 +69,19 @@ export const PLACEABLE_ITEMS: CatalogItem[] = ALL_ITEMS.filter(isPlaceable);
  * 레지스트리만 보면 풍선이 빠진다.
  *
  * "얼음 상자"처럼 카탈로그 키가 글자 SKU 그대로라 partCoords 가 좌표를 못 뽑는
- * 아이템도 드물게 있다. 그때만 이름으로 레지스트리를 한 번 더 찾아본다.
+ * 아이템도 드물게 있다. partCoords 가 null 을 줄 때만 LITERAL_SKU_COORDS 를
+ * 봐서, 보통 아이템의 숫자 키가 레지스트리에 없는 경우(추출 누락 등)는 여전히
+ * null 로 떨어져 테스트가 잡는다.
  */
 export function rigFor(item: CatalogItem): { metadata: string; portrait?: string } | null {
   if (!isPlaceable(item)) return null;
-  const c = partCoords(item);
-  if (c) {
-    const direct = RIGS[`${c.classNumber}:${c.style}`];
-    if (direct) return direct;
-    const held = HELD[String(c.style)];
-    if (held) return { metadata: held.metadata };
-  }
-  return RIGS_BY_NAME.get(item.name) ?? null;
+  const c = partCoords(item) ?? LITERAL_SKU_COORDS[item.key];
+  if (!c) return null;
+  const direct = RIGS[`${c.classNumber}:${c.style}`];
+  if (direct) return direct;
+  const held = HELD[String(c.style)];
+  if (held) return { metadata: held.metadata };
+  return null;
 }
 
 interface Cel {
