@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_ITEMS } from "../../app/glass-city/lib/game-data";
+import { ALL_ITEMS, HOME_SPRAYS } from "../../app/glass-city/lib/game-data";
 import { isPlaceable, PLACEABLE_ITEMS, rigFor } from "../../app/glass-city/lib/furniture";
 
 describe("PLACEABLE_ITEMS", () => {
@@ -43,5 +43,15 @@ describe("rigFor", () => {
   it("머리는 리그를 찾지 않는다", () => {
     const head = ALL_ITEMS.find((i) => i.kind === "head");
     expect(rigFor(head!)).toBeNull();
+  });
+});
+
+describe("HOME_SPRAYS", () => {
+  it("집용 스프레이가 있다", () => {
+    expect(HOME_SPRAYS.length).toBeGreaterThan(0);
+  });
+
+  it("모두 colorMap 을 들고 있다", () => {
+    expect(HOME_SPRAYS.every((s) => s.colorMap.length === 16)).toBe(true);
   });
 });

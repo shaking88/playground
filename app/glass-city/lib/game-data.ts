@@ -427,3 +427,6 @@ export const HAIR_SPRAYS: HairSpray[] = spraysFor("머리용");
 
 /** 몸용 스프레이 목록(상의·하의·피부 색 바꾸기용). */
 export const BODY_SPRAYS: HairSpray[] = spraysFor("몸용");
+
+/** 집용 스프레이. 벽지·바닥·바닥에 놓인 물건을 칠한다(canType 2). */
+export const HOME_SPRAYS: HairSpray[] = spraysFor("집용");
