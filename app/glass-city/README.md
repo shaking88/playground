@@ -11,6 +11,8 @@
 | `regions.json` | 지역 126곳과 출구 연결, 시설 | `node scripts/extract.mjs` |
 | `images.json` | 아이템 썸네일 주소 | 〃 (클라이언트 번들에서 추출) |
 | `vendors.json` | 백화점 카탈로그에 없는 판매처 품목 | 〃 |
+| `furniture.json` | 가구·소품 리그 93개 (가구만이 아니다 — 머리·장식도 섞여 있다) | `node scripts/extract.mjs` |
+| `house-surfaces.json` | 1칸 방의 벽지·바닥·문 스프라이트 정의 | 〃 |
 | `products.json` | 아이템 565개 이름·가게·가격 | 로그인한 브라우저 콘솔에서 아래 실행 |
 
 ```js

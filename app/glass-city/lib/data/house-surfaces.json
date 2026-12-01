@@ -1,0 +1,86 @@
+{
+  "source": [
+    "/assets/index-DauEBWlM.js",
+    "/assets/avatar-B9yQi7vb.js",
+    "/assets/main-CVIYhpRI.js",
+    "/assets/panels-BI8JuDxu.js",
+    "/assets/scene-objects-Cx5hCXQW.js",
+    "/assets/travel-CTNAcfp0.js"
+  ],
+  "fetchedAt": "2026-12-01T07:14:25.139Z",
+  "wall": {
+    "sprite": "base:214:f0",
+    "image": "/assets/scene-objects/00/00c73c0d5cb835d89a7e2656ee3590236a696689ee8d96ff30711926e8fbdd95.png",
+    "mask": null,
+    "width": 231,
+    "height": 210,
+    "defaults": [
+      1513239,
+      4934475,
+      8355711,
+      11776947,
+      15198183,
+      1513239,
+      4934475,
+      8355711,
+      11776947,
+      15198183,
+      1513239,
+      4934475,
+      8355711,
+      11776947,
+      15198183,
+      16777215
+    ]
+  },
+  "floor": {
+    "sprite": "service:paintable-floor:f0",
+    "image": "/assets/colors/7cab2c71424f024604f6a9756046a98ae0828ead2054c978c0bac994593d4137.png",
+    "mask": "/assets/colors/e3a51aaec4c110e22705922a566d32d89a16db761fe6ebfb7f619a54dc09bceb.png",
+    "width": 640,
+    "height": 152,
+    "defaults": [
+      986895,
+      1250067,
+      2039583,
+      2566983,
+      3619679,
+      4672367,
+      5462907,
+      6515591,
+      7830419,
+      9407391,
+      481024,
+      491264,
+      501504,
+      52992,
+      12840779,
+      11993088
+    ]
+  },
+  "door": {
+    "sprite": "base:605:g0",
+    "image": "/assets/scene-objects/ac/ac2725850361c7a5e626cb103d3bb3bd05b026615032a97ade2a530c66637f6c.png",
+    "mask": null,
+    "width": 88,
+    "height": 210,
+    "defaults": [
+      986895,
+      1250067,
+      2039583,
+      2566983,
+      3619679,
+      4672367,
+      5462907,
+      6515591,
+      7830419,
+      9407391,
+      481024,
+      491264,
+      501504,
+      52992,
+      12840779,
+      11993088
+    ]
+  }
+}

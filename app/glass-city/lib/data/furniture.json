@@ -1,0 +1,665 @@
+{
+  "source": [
+    "/assets/index-DauEBWlM.js",
+    "/assets/avatar-B9yQi7vb.js",
+    "/assets/main-CVIYhpRI.js",
+    "/assets/panels-BI8JuDxu.js",
+    "/assets/scene-objects-Cx5hCXQW.js",
+    "/assets/travel-CTNAcfp0.js"
+  ],
+  "fetchedAt": "2026-12-01T07:14:25.139Z",
+  "count": 93,
+  "items": {
+    "900:1": {
+      "classNumber": 900,
+      "style": 1,
+      "name": "곡선 소파",
+      "metadata": "/data/furniture/item-900-1-8f22a8c396f1.json",
+      "portrait": "/assets/furniture/1d25641804cc06038dffef1c83c9dde4dc9f8c28c51718ad98922298a48dd3cf.png"
+    },
+    "900:2": {
+      "classNumber": 900,
+      "style": 2,
+      "name": "파란 소파",
+      "metadata": "/data/furniture/item-900-2-c4b748daf3c0.json",
+      "portrait": "/assets/furniture/1603d8e960c29e0aca2b5efe484ab6e3fb1a10cf17a705c182fa9388eb626e04.png"
+    },
+    "900:3": {
+      "classNumber": 900,
+      "style": 3,
+      "name": "1인 안락의자",
+      "metadata": "/data/furniture/item-900-3-1a8977f1277b.json",
+      "portrait": "/assets/furniture/2da009c804c5f2ea2270afa36a4d1a2ae96bd55d2d12a550e7ea29edccb92b33.png"
+    },
+    "900:4": {
+      "classNumber": 900,
+      "style": 4,
+      "name": "소호 의자",
+      "metadata": "/data/furniture/item-900-4-1134b694b9bb.json",
+      "portrait": "/assets/furniture/d07762e9ff11b0eb4c2f73106692c162969fe65c3cf99041c8432559dea0076f.png"
+    },
+    "900:5": {
+      "classNumber": 900,
+      "style": 5,
+      "name": "식탁 의자",
+      "metadata": "/data/furniture/item-900-5-b6a0b73519a0.json",
+      "portrait": "/assets/furniture/ed95c32dc2ab06f563d4fbff933aa63a59d2654de00592a07cca89f431f8e709.png"
+    },
+    "900:6": {
+      "classNumber": 900,
+      "style": 6,
+      "name": "식탁",
+      "metadata": "/data/furniture/item-900-6-2cd0c2f86df2.json",
+      "portrait": "/assets/furniture/9c9aebfb9c24f2feed9f7818366fa68c44a6c59ea414d3105d3583586d60c288.png"
+    },
+    "900:7": {
+      "classNumber": 900,
+      "style": 7,
+      "name": "보조 테이블",
+      "metadata": "/data/furniture/item-900-7-166fd6c36eaf.json",
+      "portrait": "/assets/furniture/7e6fa3990592970820eeb6073f7e0bf111c9ff4fc6dc0b2cf858e183143d4154.png"
+    },
+    "900:8": {
+      "classNumber": 900,
+      "style": 8,
+      "name": "수납 카운터",
+      "metadata": "/data/furniture/item-900-8-f1f1ac485ed1.json",
+      "portrait": "/assets/furniture/16efb1063939a8e1e1dd95c910b16ccc90c04cc6d54a29156ebe6922f0e991bf.png"
+    },
+    "900:9": {
+      "classNumber": 900,
+      "style": 9,
+      "name": "스탠드 조명",
+      "metadata": "/data/furniture/item-900-9-9fe9b83595fb.json",
+      "portrait": "/assets/furniture/b234ee6f9e742d282ba2d69db6145d4f030c89e2ba028cf5f41c8a082e128e93.png"
+    },
+    "900:10": {
+      "classNumber": 900,
+      "style": 10,
+      "name": "원목 등받이 의자",
+      "metadata": "/data/furniture/item-900-10-fa8d22cb5eaa.json",
+      "portrait": "/assets/furniture/740ea8a312d47eade2d9dd89741a9bdb58aa91c3abcaa4e036adda782b40bba8.png"
+    },
+    "900:11": {
+      "classNumber": 900,
+      "style": 11,
+      "name": "원목 스툴",
+      "metadata": "/data/furniture/item-900-11-c68b2817a380.json",
+      "portrait": "/assets/furniture/bfe211cc001c55c37fe3c1178445fc9df4a7b095e2ccd1492ef5718bebe53608.png"
+    },
+    "900:12": {
+      "classNumber": 900,
+      "style": 12,
+      "name": "초록 바 스툴",
+      "metadata": "/data/furniture/item-900-12-703c9fa19119.json",
+      "portrait": "/assets/furniture/07551b6a470e1aa2c452bb191fd7deca371ec99e05cf7f83925d28c731980d93.png"
+    },
+    "900:13": {
+      "classNumber": 900,
+      "style": 13,
+      "name": "검은 접이식 의자",
+      "metadata": "/data/furniture/item-900-13-2150f54874a9.json",
+      "portrait": "/assets/furniture/1803e8c73269ab5ace3490f2f6df4457d752827f35e3c7eedbadda37aa2b251d.png"
+    },
+    "900:14": {
+      "classNumber": 900,
+      "style": 14,
+      "name": "로비 벤치",
+      "metadata": "/data/furniture/item-900-14-8fbcca1ffd5a.json",
+      "portrait": "/assets/furniture/d404e38b73b9dce1847934bd941eb0d7ce86d33658a94a4b45c1669f256367bc.png"
+    },
+    "900:15": {
+      "classNumber": 900,
+      "style": 15,
+      "name": "원목 테이블",
+      "metadata": "/data/furniture/item-900-15-25599f404083.json",
+      "portrait": "/assets/furniture/623bb12e7a8f6f977978c477bbf806a38ab2468a93bef08858593854c2c3a558.png"
+    },
+    "900:16": {
+      "classNumber": 900,
+      "style": 16,
+      "name": "장식 콘솔 테이블",
+      "metadata": "/data/furniture/item-900-16-a5c302eb5a65.json",
+      "portrait": "/assets/furniture/60e65ecfbdba71035f043387174922296af5eede5de769a87df4f8f0c30d47b1.png"
+    },
+    "900:17": {
+      "classNumber": 900,
+      "style": 17,
+      "name": "금속 프레임 테이블",
+      "metadata": "/data/furniture/item-900-17-77a4066b01c9.json",
+      "portrait": "/assets/furniture/7a3a8a2acfb2dc1b005326d0ae7cbdbf2648ac4cfe018ba5d92f28cdd8c86663.png"
+    },
+    "901:431": {
+      "classNumber": 901,
+      "style": 431,
+      "name": "얼음 상자",
+      "metadata": "/data/ice-chest/item-901-431-0185c4ec1f97.json",
+      "portrait": "/assets/ice-chest/0d1c7984472b42edeb36efb47b5f225b29c47fe330b08ece9d24a28d9c020a0a.png"
+    },
+    "8:10": {
+      "classNumber": 8,
+      "style": 10,
+      "name": "머리",
+      "metadata": "/data/attachment-rigs/head-10.json",
+      "portrait": "/assets/appearance/head-10/portrait.png"
+    },
+    "8:123": {
+      "classNumber": 8,
+      "style": 123,
+      "name": "개 머리",
+      "metadata": "/data/attachment-rigs/head-123.json",
+      "portrait": "/assets/appearance/head-123/portrait.png"
+    },
+    "8:126": {
+      "classNumber": 8,
+      "style": 126,
+      "name": "Kiwi head",
+      "metadata": "/data/attachment-rigs/head-126.json",
+      "portrait": "/assets/appearance/head-126/portrait.png"
+    },
+    "8:135": {
+      "classNumber": 8,
+      "style": 135,
+      "name": "파이프 머리",
+      "metadata": "/data/attachment-rigs/head-135.json",
+      "portrait": "/assets/appearance/head-135/portrait.png"
+    },
+    "8:139": {
+      "classNumber": 8,
+      "style": 139,
+      "name": "마돈나머리",
+      "metadata": "/data/attachment-rigs/head-139.json",
+      "portrait": "/assets/appearance/head-139/portrait.png"
+    },
+    "8:147": {
+      "classNumber": 8,
+      "style": 147,
+      "name": "스마일 마크 머리",
+      "metadata": "/data/attachment-rigs/head-147.json",
+      "portrait": "/assets/appearance/head-147/portrait.png"
+    },
+    "8:154": {
+      "classNumber": 8,
+      "style": 154,
+      "name": "Unicorn head",
+      "metadata": "/data/attachment-rigs/head-154.json",
+      "portrait": "/assets/appearance/head-154/portrait.png"
+    },
+    "8:205": {
+      "classNumber": 8,
+      "style": 205,
+      "name": "비디오 카메라 머리",
+      "metadata": "/data/attachment-rigs/head-205.json",
+      "portrait": "/assets/appearance/head-205/portrait.png"
+    },
+    "8:506": {
+      "classNumber": 8,
+      "style": 506,
+      "name": "영구머리",
+      "metadata": "/data/attachment-rigs/head-506.json",
+      "portrait": "/assets/appearance/head-506/portrait.png"
+    },
+    "8:517": {
+      "classNumber": 8,
+      "style": 517,
+      "name": "당근",
+      "metadata": "/data/attachment-rigs/head-517.json",
+      "portrait": "/assets/appearance/head-517/portrait.png"
+    },
+    "8:540": {
+      "classNumber": 8,
+      "style": 540,
+      "name": "*아이스크림",
+      "metadata": "/data/attachment-rigs/head-540.json",
+      "portrait": "/assets/appearance/head-540/portrait.png"
+    },
+    "8:544": {
+      "classNumber": 8,
+      "style": 544,
+      "name": "Cowgirl head",
+      "metadata": "/data/attachment-rigs/head-544.json",
+      "portrait": "/assets/appearance/head-544/portrait.png"
+    },
+    "8:670": {
+      "classNumber": 8,
+      "style": 670,
+      "name": "*장미",
+      "metadata": "/data/attachment-rigs/head-670.json",
+      "portrait": "/assets/appearance/head-670/portrait.png"
+    },
+    "8:996": {
+      "classNumber": 8,
+      "style": 996,
+      "name": "*토끼 머리",
+      "metadata": "/data/attachment-rigs/head-996.json",
+      "portrait": "/assets/appearance/head-996/portrait.png"
+    },
+    "8:10012": {
+      "classNumber": 8,
+      "style": 10012,
+      "name": "메론",
+      "metadata": "/data/attachment-rigs/head-10012.json",
+      "portrait": "/assets/appearance/head-10012/portrait.png"
+    },
+    "8:10017": {
+      "classNumber": 8,
+      "style": 10017,
+      "name": "감자",
+      "metadata": "/data/attachment-rigs/head-10017.json",
+      "portrait": "/assets/appearance/head-10017/portrait.png"
+    },
+    "8:10022": {
+      "classNumber": 8,
+      "style": 10022,
+      "name": "문어",
+      "metadata": "/data/attachment-rigs/head-10022.json",
+      "portrait": "/assets/appearance/head-10022/portrait.png"
+    },
+    "8:10175": {
+      "classNumber": 8,
+      "style": 10175,
+      "name": "*머리 - 남자1",
+      "metadata": "/data/attachment-rigs/head-10175.json",
+      "portrait": "/assets/appearance/head-10175/portrait.png"
+    },
+    "8:20003": {
+      "classNumber": 8,
+      "style": 20003,
+      "name": "*머리 - 여자9",
+      "metadata": "/data/attachment-rigs/head-20003.json",
+      "portrait": "/assets/appearance/head-20003/portrait.png"
+    },
+    "8:20012": {
+      "classNumber": 8,
+      "style": 20012,
+      "name": "*머리 - 여자1",
+      "metadata": "/data/attachment-rigs/head-20012.json",
+      "portrait": "/assets/appearance/head-20012/portrait.png"
+    },
+    "116:1002": {
+      "classNumber": 116,
+      "style": 1002,
+      "name": "삐에로 모자",
+      "metadata": "/data/attachment-rigs/item-116-1002.json",
+      "portrait": "/assets/attachment/item-116-1002/portrait.png"
+    },
+    "116:1004": {
+      "classNumber": 116,
+      "style": 1004,
+      "name": "멕시코 모자",
+      "metadata": "/data/attachment-rigs/item-116-1004.json",
+      "portrait": "/assets/attachment/item-116-1004/portrait.png"
+    },
+    "116:1007": {
+      "classNumber": 116,
+      "style": 1007,
+      "name": "요리사 모자",
+      "metadata": "/data/attachment-rigs/item-116-1007.json",
+      "portrait": "/assets/attachment/item-116-1007/portrait.png"
+    },
+    "116:1008": {
+      "classNumber": 116,
+      "style": 1008,
+      "name": "헬멧",
+      "metadata": "/data/attachment-rigs/item-116-1008.json",
+      "portrait": "/assets/attachment/item-116-1008/portrait.png"
+    },
+    "116:1010": {
+      "classNumber": 116,
+      "style": 1010,
+      "name": "카우보이 모자",
+      "metadata": "/data/attachment-rigs/item-116-1010.json",
+      "portrait": "/assets/attachment/item-116-1010/portrait.png"
+    },
+    "116:1012": {
+      "classNumber": 116,
+      "style": 1012,
+      "name": "산타 할아버지 모자",
+      "metadata": "/data/attachment-rigs/item-116-1012.json",
+      "portrait": "/assets/attachment/item-116-1012/portrait.png"
+    },
+    "116:1013": {
+      "classNumber": 116,
+      "style": 1013,
+      "name": "빨간 스카프",
+      "metadata": "/data/attachment-rigs/item-116-1013.json",
+      "portrait": "/assets/attachment/item-116-1013/portrait.png"
+    },
+    "116:1014": {
+      "classNumber": 116,
+      "style": 1014,
+      "name": "생선장식 모자",
+      "metadata": "/data/attachment-rigs/item-116-1014.json",
+      "portrait": "/assets/attachment/item-116-1014/portrait.png"
+    },
+    "116:1017": {
+      "classNumber": 116,
+      "style": 1017,
+      "name": "마술사의 모자",
+      "metadata": "/data/attachment-rigs/item-116-1017.json",
+      "portrait": "/assets/attachment/item-116-1017/portrait.png"
+    },
+    "116:1030": {
+      "classNumber": 116,
+      "style": 1030,
+      "name": "포도모양 머리장식",
+      "metadata": "/data/attachment-rigs/item-116-1030.json",
+      "portrait": "/assets/attachment/item-116-1030/portrait.png"
+    },
+    "116:1032": {
+      "classNumber": 116,
+      "style": 1032,
+      "name": "왕관",
+      "metadata": "/data/attachment-rigs/item-116-1032.json",
+      "portrait": "/assets/attachment/item-116-1032/portrait.png"
+    },
+    "116:1033": {
+      "classNumber": 116,
+      "style": 1033,
+      "name": "꽃 머리핀",
+      "metadata": "/data/attachment-rigs/item-116-1033.json",
+      "portrait": "/assets/attachment/item-116-1033/portrait.png"
+    },
+    "116:1034": {
+      "classNumber": 116,
+      "style": 1034,
+      "name": "왕관",
+      "metadata": "/data/attachment-rigs/item-116-1034.json",
+      "portrait": "/assets/attachment/item-116-1034/portrait.png"
+    },
+    "116:1035": {
+      "classNumber": 116,
+      "style": 1035,
+      "name": "냄비 모자",
+      "metadata": "/data/attachment-rigs/item-116-1035.json",
+      "portrait": "/assets/attachment/item-116-1035/portrait.png"
+    },
+    "116:1036": {
+      "classNumber": 116,
+      "style": 1036,
+      "name": "하얀 장미 머리핀",
+      "metadata": "/data/attachment-rigs/item-116-1036.json",
+      "portrait": "/assets/attachment/item-116-1036/portrait.png"
+    },
+    "116:1037": {
+      "classNumber": 116,
+      "style": 1037,
+      "name": "붉은 장미 머리핀",
+      "metadata": "/data/attachment-rigs/item-116-1037.json",
+      "portrait": "/assets/attachment/item-116-1037/portrait.png"
+    },
+    "116:1039": {
+      "classNumber": 116,
+      "style": 1039,
+      "name": "동그란 안경",
+      "metadata": "/data/attachment-rigs/item-116-1039.json",
+      "portrait": "/assets/attachment/item-116-1039/portrait.png"
+    },
+    "116:1040": {
+      "classNumber": 116,
+      "style": 1040,
+      "name": "리본 머리띠",
+      "metadata": "/data/attachment-rigs/item-116-1040.json",
+      "portrait": "/assets/attachment/item-116-1040/portrait.png"
+    },
+    "116:1074": {
+      "classNumber": 116,
+      "style": 1074,
+      "name": "선글라스",
+      "metadata": "/data/attachment-rigs/item-116-1074.json",
+      "portrait": "/assets/attachment/item-116-1074/portrait.png"
+    },
+    "116:1086": {
+      "classNumber": 116,
+      "style": 1086,
+      "name": "귀걸이",
+      "metadata": "/data/attachment-rigs/item-116-1086.json",
+      "portrait": "/assets/attachment/item-116-1086/portrait.png"
+    },
+    "116:1092": {
+      "classNumber": 116,
+      "style": 1092,
+      "name": "셜록 홈즈 모자",
+      "metadata": "/data/attachment-rigs/item-116-1092.json",
+      "portrait": "/assets/attachment/item-116-1092/portrait.png"
+    },
+    "116:1100": {
+      "classNumber": 116,
+      "style": 1100,
+      "name": "마귀할멈 모자",
+      "metadata": "/data/attachment-rigs/item-116-1100.json",
+      "portrait": "/assets/attachment/item-116-1100/portrait.png"
+    },
+    "116:1101": {
+      "classNumber": 116,
+      "style": 1101,
+      "name": "눈사람 모자",
+      "metadata": "/data/attachment-rigs/item-116-1101.json",
+      "portrait": "/assets/attachment/item-116-1101/portrait.png"
+    },
+    "116:1108": {
+      "classNumber": 116,
+      "style": 1108,
+      "name": "잠자리 안경",
+      "metadata": "/data/attachment-rigs/item-116-1108.json",
+      "portrait": "/assets/attachment/item-116-1108/portrait.png"
+    },
+    "116:1109": {
+      "classNumber": 116,
+      "style": 1109,
+      "name": "돋보기 안경",
+      "metadata": "/data/attachment-rigs/item-116-1109.json",
+      "portrait": "/assets/attachment/item-116-1109/portrait.png"
+    },
+    "116:1110": {
+      "classNumber": 116,
+      "style": 1110,
+      "name": "나비모양 안경",
+      "metadata": "/data/attachment-rigs/item-116-1110.json",
+      "portrait": "/assets/attachment/item-116-1110/portrait.png"
+    },
+    "116:1111": {
+      "classNumber": 116,
+      "style": 1111,
+      "name": "동그란 안경2",
+      "metadata": "/data/attachment-rigs/item-116-1111.json",
+      "portrait": "/assets/attachment/item-116-1111/portrait.png"
+    },
+    "116:4261": {
+      "classNumber": 116,
+      "style": 4261,
+      "name": "마귀할멈 모자2",
+      "metadata": "/data/attachment-rigs/item-116-4261.json",
+      "portrait": "/assets/attachment/item-116-4261/portrait.png"
+    },
+    "116:4639": {
+      "classNumber": 116,
+      "style": 4639,
+      "name": "간호원 모자",
+      "metadata": "/data/attachment-rigs/item-116-4639.json",
+      "portrait": "/assets/attachment/item-116-4639/portrait.png"
+    },
+    "122:2504": {
+      "classNumber": 122,
+      "style": 2504,
+      "name": "메모용지",
+      "metadata": "/data/attachment-rigs/item-122-2504.json",
+      "portrait": "/assets/attachment/item-122-2504/portrait.png"
+    },
+    "122:11051": {
+      "classNumber": 122,
+      "style": 11051,
+      "name": "바인더",
+      "metadata": "/data/attachment-rigs/item-122-11051.json",
+      "portrait": "/assets/attachment/item-122-11051/portrait.png"
+    },
+    "128:111": {
+      "classNumber": 128,
+      "style": 111,
+      "name": "콘테이너",
+      "metadata": "/data/attachment-rigs/item-128-111.json",
+      "portrait": "/assets/attachment/item-128-111/portrait.png"
+    },
+    "128:2121": {
+      "classNumber": 128,
+      "style": 2121,
+      "name": "체스트(1)",
+      "metadata": "/data/attachment-rigs/item-128-2121.json",
+      "portrait": "/assets/attachment/item-128-2121/portrait.png"
+    },
+    "128:2124": {
+      "classNumber": 128,
+      "style": 2124,
+      "name": "나무상자",
+      "metadata": "/data/attachment-rigs/item-128-2124.json",
+      "portrait": "/assets/attachment/item-128-2124/portrait.png"
+    },
+    "128:2125": {
+      "classNumber": 128,
+      "style": 2125,
+      "name": "배낭",
+      "metadata": "/data/attachment-rigs/item-128-2125.json",
+      "portrait": "/assets/attachment/item-128-2125/portrait.png"
+    },
+    "128:2129": {
+      "classNumber": 128,
+      "style": 2129,
+      "name": "여행용 가방(1)",
+      "metadata": "/data/attachment-rigs/item-128-2129.json",
+      "portrait": "/assets/attachment/item-128-2129/portrait.png"
+    },
+    "128:2132": {
+      "classNumber": 128,
+      "style": 2132,
+      "name": "종이상자",
+      "metadata": "/data/attachment-rigs/item-128-2132.json",
+      "portrait": "/assets/attachment/item-128-2132/portrait.png"
+    },
+    "128:2134": {
+      "classNumber": 128,
+      "style": 2134,
+      "name": "종이상자(작은것)",
+      "metadata": "/data/attachment-rigs/item-128-2134.json",
+      "portrait": "/assets/attachment/item-128-2134/portrait.png"
+    },
+    "128:4613": {
+      "classNumber": 128,
+      "style": 4613,
+      "name": "체스트(2)",
+      "metadata": "/data/attachment-rigs/item-128-4613.json",
+      "portrait": "/assets/attachment/item-128-4613/portrait.png"
+    },
+    "156:3213": {
+      "classNumber": 156,
+      "style": 3213,
+      "name": "덤벨",
+      "metadata": "/data/attachment-rigs/item-156-3213.json",
+      "portrait": "/assets/attachment/item-156-3213/portrait.png"
+    },
+    "156:3301": {
+      "classNumber": 156,
+      "style": 3301,
+      "name": "부케",
+      "metadata": "/data/attachment-rigs/item-156-3301.json",
+      "portrait": "/assets/attachment/item-156-3301/portrait.png"
+    },
+    "156:4094": {
+      "classNumber": 156,
+      "style": 4094,
+      "name": "장미",
+      "metadata": "/data/attachment-rigs/item-156-4094.json",
+      "portrait": "/assets/attachment/item-156-4094/portrait.png"
+    },
+    "156:4850": {
+      "classNumber": 156,
+      "style": 4850,
+      "name": "곰인형",
+      "metadata": "/data/attachment-rigs/item-156-4850.json",
+      "portrait": "/assets/attachment/item-156-4850/portrait.png"
+    },
+    "156:11502": {
+      "classNumber": 156,
+      "style": 11502,
+      "name": "병아리 인형",
+      "metadata": "/data/attachment-rigs/item-156-11502.json",
+      "portrait": "/assets/attachment/item-156-11502/portrait.png"
+    },
+    "156:11503": {
+      "classNumber": 156,
+      "style": 11503,
+      "name": "로보트 인형",
+      "metadata": "/data/attachment-rigs/item-156-11503.json",
+      "portrait": "/assets/attachment/item-156-11503/portrait.png"
+    },
+    "156:20034": {
+      "classNumber": 156,
+      "style": 20034,
+      "name": "음료수1",
+      "metadata": "/data/attachment-rigs/item-156-20034.json",
+      "portrait": "/assets/attachment/item-156-20034/portrait.png"
+    },
+    "156:20036": {
+      "classNumber": 156,
+      "style": 20036,
+      "name": "부채",
+      "metadata": "/data/attachment-rigs/item-156-20036.json",
+      "portrait": "/assets/attachment/item-156-20036/portrait.png"
+    },
+    "158:3215": {
+      "classNumber": 158,
+      "style": 3215,
+      "name": "플래시",
+      "metadata": "/data/attachment-rigs/item-158-3215.json",
+      "portrait": "/assets/attachment/item-158-3215/portrait.png"
+    },
+    "175:11102": {
+      "classNumber": 175,
+      "style": 11102,
+      "name": "White",
+      "metadata": "/data/attachment-rigs/item-175-11102.json",
+      "portrait": "/assets/attachment/item-175-11102/portrait.png"
+    },
+    "185:2009": {
+      "classNumber": 185,
+      "style": 2009,
+      "name": "토큰",
+      "metadata": "/data/attachment-rigs/item-185-2009.json",
+      "portrait": "/assets/attachment/item-185-2009/portrait.png"
+    },
+    "201:2506": {
+      "classNumber": 201,
+      "style": 2506,
+      "name": "오라클 책",
+      "metadata": "/data/attachment-rigs/item-201-2506.json",
+      "portrait": "/assets/attachment/item-201-2506/portrait.png"
+    },
+    "201:11551": {
+      "classNumber": 201,
+      "style": 11551,
+      "name": "오라클 책",
+      "metadata": "/data/attachment-rigs/item-201-11551.json",
+      "portrait": "/assets/attachment/item-201-11551/portrait.png"
+    },
+    "300:11551": {
+      "classNumber": 300,
+      "style": 11551,
+      "name": "주사위",
+      "metadata": "/data/attachment-rigs/item-300-11551.json",
+      "portrait": "/assets/attachment/item-300-11551/portrait.png"
+    },
+    "301:11552": {
+      "classNumber": 301,
+      "style": 11552,
+      "name": "장난감총",
+      "metadata": "/data/attachment-rigs/item-301-11552.json",
+      "portrait": "/assets/attachment/item-301-11552/portrait.png"
+    },
+    "200:2400": {
+      "classNumber": 200,
+      "style": 2400,
+      "name": "오라클 지팡이",
+      "metadata": "/data/attachment-rigs/item-200-2400.json",
+      "portrait": "/assets/attachment/item-200-2400/portrait.png"
+    }
+  }
+}

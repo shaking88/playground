@@ -207,6 +207,107 @@ function extractAllItems(bundle) {
   }));
 }
 
+/* ------------------------------------------------------- 가구 리그 */
+
+/**
+ * 가구·소품 리그 레지스트리를 뽑는다.
+ *
+ * 번들에 `prepare_furniture_assets.py` 가 만든 목록이 있다. 이름과 달리 가구만
+ * 있는 게 아니다 — 머리(class 8) 20개, 장식(116) 29개, 가구(900) 17개, 얼음
+ * 상자(901) 1개, 소품·수납이 나머지다. 방에 놓을 수 있는 것만 쓰는 건 앱에서
+ * 카탈로그와 맞춰 가린다.
+ *
+ * 항목마다 `name` 다음에 `resource` 같은 부가 필드가 끼기도 해서 `metadata` 까지
+ * 객체 경계(`{}`)를 넘지 않는 선에서 느슨하게 건너뛴다. 그런데 class 116 은 이
+ * 리그 말고도 "2002년 판 아바타 장식" 더미(98개)가 같은 모양으로 섞여 있어서,
+ * `metadata` 경로 접두사(`attachment-rigs`/`furniture`/`ice-chest`)로 리그
+ * 소속만 추려내야 정확히 93개가 나온다.
+ */
+function extractFurniture(bundle) {
+  const items = {};
+  const re =
+    /id:`(\d+)-(\d+)`,classNumber:(\d+),style:(\d+),name:`([^`]*)`[^{}]*?metadata:`([^`]*)`[^{}]*?portrait:`([^`]*)`/g;
+  const isRegistryMetadata = (path) => /^\/data\/(attachment-rigs|furniture|ice-chest)\//.test(path);
+  for (const m of bundle.matchAll(re)) {
+    const metadata = m[6];
+    if (!isRegistryMetadata(metadata)) continue;
+    const classNumber = Number(m[3]);
+    const style = Number(m[4]);
+    items[`${classNumber}:${style}`] = {
+      classNumber,
+      style,
+      name: m[5],
+      metadata,
+      portrait: m[7],
+    };
+  }
+  return items;
+}
+
+/* --------------------------------------------- 방 벽지·바닥·문 */
+
+/**
+ * 1칸 빌라 방을 조립할 스프라이트 정의를 뽑는다.
+ *
+ * 바닥·문은 번들의 `house:{floor:…,door:…}` 에 있고, 벽지는 `base:214:f0` 를
+ * 따로 가리킨다. 바닥은 base + mask 쌍이라 마스크 리컬러가 되고, 벽지는
+ * 마스크가 없어 밝기 리컬러로 간다.
+ *
+ * 크기는 2026-12-01 HAR 로 실측했다 — 벽지 231x210, 바닥 640x152, 문 88x210.
+ */
+function extractHouseSurfaces(bundle) {
+  // house:{floor:{sprite:`…`,image:`…`,width:640,height:152,defaults:[…]},door:{…}}
+  const houseRe =
+    /house:\{floor:\{sprite:`([^`]+)`,image:`([^`]+)`,width:(\d+),height:(\d+),defaults:\[([^\]]+)\][^}]*\},door:\{sprite:`([^`]+)`,image:`([^`]+)`,width:(\d+),height:(\d+),defaults:\[([^\]]+)\]/;
+  const h = houseRe.exec(bundle);
+  if (!h) throw new Error('house 바닥·문 정의를 번들에서 못 찾음');
+
+  const nums = (s) => s.split(',').map(Number);
+  const floorImage = h[2];
+
+  // 바닥 마스크: 색 리소스 레지스트리에 base/mask 쌍으로 들어 있다.
+  const maskRe = new RegExp(
+    `"${floorImage.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}":\\{"base":"[^"]+","mask":"([^"]+)"`,
+  );
+  const maskHit = maskRe.exec(bundle);
+
+  // 벽지: sprite 가 base:214:f0 이고 defaults 를 든 객체.
+  const wallRe = /sprite:`(base:214:f0)`,defaults:\[([^\]]+)\]/;
+  const w = wallRe.exec(bundle);
+  if (!w) throw new Error('벽지(base:214:f0) 정의를 번들에서 못 찾음');
+
+  const wallImgRe = /"base:214:f0":\{"image":"([^"]+)"/;
+  const wi = wallImgRe.exec(bundle);
+  if (!wi) throw new Error('벽지 이미지 경로를 번들에서 못 찾음');
+
+  return {
+    wall: {
+      sprite: w[1],
+      image: wi[1],
+      mask: null,
+      width: 231,
+      height: 210,
+      defaults: nums(w[2]),
+    },
+    floor: {
+      sprite: h[1],
+      image: floorImage,
+      mask: maskHit ? maskHit[1] : null,
+      width: Number(h[3]),
+      height: Number(h[4]),
+      defaults: nums(h[5]),
+    },
+    door: {
+      sprite: h[6],
+      image: h[7],
+      mask: null,
+      width: Number(h[8]),
+      height: Number(h[9]),
+      defaults: nums(h[10]),
+    },
+  };
+}
+
 function extractVendors(bundle, facilityNames) {
   const vendors = {};
   const rejected = new Set();
@@ -264,6 +365,31 @@ await writeFile(
   'utf8',
 );
 console.log(`번들 아이템 ${allItems.length}개 → lib/data/bundle-items.json`);
+
+const furniture = extractFurniture(text);
+await writeFile(
+  join(OUT_DIR, 'furniture.json'),
+  JSON.stringify(
+    {
+      source,
+      fetchedAt,
+      count: Object.keys(furniture).length,
+      items: furniture,
+    },
+    null,
+    2,
+  ) + '\n',
+  'utf8',
+);
+console.log(`가구·소품 리그 ${Object.keys(furniture).length}개`);
+
+const surfaces = extractHouseSurfaces(text);
+await writeFile(
+  join(OUT_DIR, 'house-surfaces.json'),
+  JSON.stringify({ source, fetchedAt, ...surfaces }, null, 2) + '\n',
+  'utf8',
+);
+console.log('방 벽지·바닥·문 정의 저장');
 
 const facilityNames = new Set(regions.regions.flatMap((r) => r.facilities.map((f) => f.name)));
 const { vendors, rejected } = extractVendors(text, facilityNames);
