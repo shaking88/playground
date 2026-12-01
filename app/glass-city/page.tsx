@@ -6,6 +6,13 @@ import CityMap from "./CityMap";
 import ItemBrowser from "./ItemBrowser";
 import OutfitBuilder from "./OutfitBuilder";
 import { ALL_ITEMS, REGIONS } from "./lib/game-data";
+import {
+  addToCart as addLines,
+  parseStoredCart,
+  setQty as setLineQty,
+  toggleCart as toggleLine,
+} from "./lib/room";
+import type { CartLine } from "./lib/room";
 
 type Tab = "map" | "items" | "outfit";
 
@@ -14,15 +21,14 @@ const CART_STORAGE_KEY = "glass-city-cart";
 export default function GlassCityPage() {
   const [tab, setTab] = useState<Tab>("map");
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
-  const [cart, setCart] = useState<string[]>([]);
+  const [cart, setCart] = useState<CartLine[]>([]);
 
   // 장바구니는 새로고침해도 남도록 브라우저에 저장한다. 서버 렌더와 어긋나지 않게
   // 빈 값으로 시작하고, 마운트된 뒤 저장소 값을 한 번 불러온다.
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(CART_STORAGE_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (saved) setCart(JSON.parse(saved));
+      setCart(parseStoredCart(localStorage.getItem(CART_STORAGE_KEY)));
     } catch {
       /* 저장소를 못 써도 앱은 돈다 */
     }
@@ -36,14 +42,18 @@ export default function GlassCityPage() {
     }
   }, [cart]);
 
-  const cartSet = useMemo(() => new Set(cart), [cart]);
+  const cartSet = useMemo(() => new Set(cart.map((l) => l.key)), [cart]);
 
   const toggleCart = useCallback((key: string) => {
-    setCart((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+    setCart((prev) => toggleLine(prev, key));
   }, []);
 
   const addToCart = useCallback((keys: string[]) => {
-    setCart((prev) => [...new Set([...prev, ...keys])]);
+    setCart((prev) => addLines(prev, keys));
+  }, []);
+
+  const changeQty = useCallback((key: string, qty: number) => {
+    setCart((prev) => setLineQty(prev, key, qty));
   }, []);
 
   const goToRegion = useCallback((regionId: string) => {
@@ -101,6 +111,7 @@ export default function GlassCityPage() {
             cart={cart}
             onAddToCart={addToCart}
             onRemoveFromCart={toggleCart}
+            onChangeQty={changeQty}
             onClearCart={() => setCart([])}
           />
         )}

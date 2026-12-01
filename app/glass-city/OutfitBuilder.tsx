@@ -18,6 +18,7 @@ import {
 } from "./lib/avatar";
 import { SLOTS, buildRenderOptions, outfitName } from "./lib/outfit";
 import type { Slot } from "./lib/outfit";
+import type { CartLine } from "./lib/room";
 
 // 코디에 쓸 후보는 "살 수 있는" 것만. 종류별로 미리 갈라 둔다.
 const BY_KIND = new Map<string, CatalogItem[]>();
@@ -112,9 +113,10 @@ function loadSaved(): SavedOutfit[] {
 
 interface Props {
   onGoToRegion: (regionId: string) => void;
-  cart: string[];
+  cart: CartLine[];
   onAddToCart: (keys: string[]) => void;
   onRemoveFromCart: (key: string) => void;
+  onChangeQty: (key: string, qty: number) => void;
   onClearCart: () => void;
 }
 
@@ -123,6 +125,7 @@ export default function OutfitBuilder({
   cart,
   onAddToCart,
   onRemoveFromCart,
+  onChangeQty,
   onClearCart,
 }: Props) {
   const [picked, setPicked] = useState<Record<string, string>>({});
@@ -302,6 +305,7 @@ export default function OutfitBuilder({
         <ShoppingCart
           cart={cart}
           onRemove={onRemoveFromCart}
+          onChangeQty={onChangeQty}
           onClear={onClearCart}
           onGoToRegion={onGoToRegion}
           embedded

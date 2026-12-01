@@ -5,10 +5,12 @@ import styles from "./glass-city.module.css";
 import { kindLabel } from "./lib/game-data";
 import { buildPlan } from "./lib/plan";
 import { DIR_ARROW, SELECTABLE_REGIONS } from "./lib/pathfind";
+import type { CartLine } from "./lib/room";
 
 interface Props {
-  cart: string[];
+  cart: CartLine[];
   onRemove: (key: string) => void;
+  onChangeQty: (key: string, qty: number) => void;
   onClear: () => void;
   onGoToRegion: (regionId: string) => void;
   onBrowse?: () => void;
@@ -19,6 +21,7 @@ interface Props {
 export default function ShoppingCart({
   cart,
   onRemove,
+  onChangeQty,
   onClear,
   onGoToRegion,
   onBrowse,
@@ -27,6 +30,12 @@ export default function ShoppingCart({
   const [startId, setStartId] = useState("");
 
   const plan = useMemo(() => buildPlan(cart, startId || undefined), [cart, startId]);
+
+  // PlanLine 에는 source 가 없어서, 장바구니 줄에서 키로 찾아 쓴다.
+  const sourceByKey = useMemo(
+    () => new Map(cart.map((l) => [l.key, l.source])),
+    [cart],
+  );
 
   if (cart.length === 0) {
     return (
@@ -55,46 +64,66 @@ export default function ShoppingCart({
         </div>
 
         <ul className={styles.cartList}>
-          {plan.lines.map(({ item, seller, price }) => (
-            <li key={item.key} className={styles.cartItem}>
-              <span className={styles.cartThumb}>
-                {item.swatch ? (
-                  <span className={styles.swatch} style={{ background: item.swatch }} />
-                ) : item.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className={styles.thumb} src={item.image} alt="" loading="lazy" />
-                ) : null}
-              </span>
-              <span className={styles.cartName}>
-                {item.name}
-                <span className={styles.cartKind}>{kindLabel(item.kind)}</span>
-              </span>
-              <span className={styles.cartWhere}>
-                {seller?.region ? (
-                  <button
-                    type="button"
-                    className={styles.link}
-                    onClick={() => onGoToRegion(seller.region!.id)}
-                  >
-                    {seller.machine} · {seller.region.name ?? seller.region.id}
-                  </button>
-                ) : (
-                  <span className={styles.muted}>살 수 있는 곳 미상</span>
-                )}
-              </span>
-              <span className={styles.cartPrice}>
-                {price !== null ? `${price.toLocaleString()}T` : "미상"}
-              </span>
-              <button
-                type="button"
-                className={styles.cartRemove}
-                aria-label="빼기"
-                onClick={() => onRemove(item.key)}
-              >
-                ✕
-              </button>
-            </li>
-          ))}
+          {plan.lines.map((line) => {
+            const { item, seller } = line;
+            const source = sourceByKey.get(item.key) ?? "manual";
+            return (
+              <li key={item.key} className={styles.cartItem}>
+                <span className={styles.cartThumb}>
+                  {item.swatch ? (
+                    <span className={styles.swatch} style={{ background: item.swatch }} />
+                  ) : item.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className={styles.thumb} src={item.image} alt="" loading="lazy" />
+                  ) : null}
+                </span>
+                <span className={styles.cartName}>
+                  {item.name}
+                  <span className={styles.cartKind}>{kindLabel(item.kind)}</span>
+                </span>
+                <span className={styles.cartWhere}>
+                  {seller?.region ? (
+                    <button
+                      type="button"
+                      className={styles.link}
+                      onClick={() => onGoToRegion(seller.region!.id)}
+                    >
+                      {seller.machine} · {seller.region.name ?? seller.region.id}
+                    </button>
+                  ) : (
+                    <span className={styles.muted}>살 수 있는 곳 미상</span>
+                  )}
+                </span>
+                <span className={styles.cartQty}>
+                  {source === "room" ? (
+                    // 배치에서 온 수량은 방 탭에서 가구를 더 놓거나 지워야 바뀐다.
+                    <span className={styles.qtyFixed} title="방에 놓은 개수입니다">
+                      ×{line.qty}
+                    </span>
+                  ) : (
+                    <input
+                      type="number"
+                      min={1}
+                      value={line.qty}
+                      aria-label={`${item.name} 개수`}
+                      onChange={(e) => onChangeQty(item.key, Number(e.target.value))}
+                    />
+                  )}
+                </span>
+                <span className={styles.cartPrice}>
+                  {line.lineTotal !== null ? `${line.lineTotal.toLocaleString()}T` : "미상"}
+                </span>
+                <button
+                  type="button"
+                  className={styles.cartRemove}
+                  aria-label="빼기"
+                  onClick={() => onRemove(item.key)}
+                >
+                  ✕
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </section>
 
@@ -152,8 +181,9 @@ export default function ShoppingCart({
                   {stop.lines.map((l) => (
                     <li key={l.item.key}>
                       {l.item.name}
+                      {l.qty > 1 && <span className={styles.dim}> ×{l.qty}</span>}
                       <span className={styles.dim}>
-                        {l.price !== null ? ` ${l.price.toLocaleString()}T` : " 미상"}
+                        {l.lineTotal !== null ? ` ${l.lineTotal.toLocaleString()}T` : " 미상"}
                       </span>
                     </li>
                   ))}

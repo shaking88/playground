@@ -133,6 +133,63 @@ export function cartFromPlacements(ps: Placement[]): CartLine[] {
 }
 
 /**
+ * 브라우저에 저장된 장바구니를 읽는다.
+ *
+ * 옛 형식은 키만 담은 배열(`["8:630"]`)이었다. 수량이 생기면서 형식이 바뀌어,
+ * 옛 값이 남아 있으면 수량 1 짜리 줄로 바꿔 읽는다. 변환하지 않으면 기존
+ * 사용자의 장바구니가 조용히 사라진다.
+ */
+export function parseStoredCart(raw: string | null): CartLine[] {
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const out: CartLine[] = [];
+  for (const entry of parsed) {
+    if (typeof entry === "string") {
+      out.push({ key: entry, qty: 1, source: "manual" });
+      continue;
+    }
+    if (entry && typeof entry === "object" && typeof (entry as CartLine).key === "string") {
+      const e = entry as { key: string; qty?: unknown };
+      const qty = typeof e.qty === "number" && Number.isFinite(e.qty) ? e.qty : 1;
+      out.push({ key: e.key, qty: Math.max(1, Math.round(qty)), source: "manual" });
+    }
+  }
+  return out;
+}
+
+/** 키들을 장바구니에 담는다. 이미 있으면 수량을 늘리지 않고 둔다. */
+export function addToCart(lines: CartLine[], keys: string[]): CartLine[] {
+  const out = lines.map((l) => ({ ...l }));
+  const have = new Set(out.map((l) => l.key));
+  for (const key of keys) {
+    if (have.has(key)) continue;
+    out.push({ key, qty: 1, source: "manual" });
+    have.add(key);
+  }
+  return out;
+}
+
+/** 담겨 있으면 빼고 없으면 담는다. */
+export function toggleCart(lines: CartLine[], key: string): CartLine[] {
+  return lines.some((l) => l.key === key)
+    ? lines.filter((l) => l.key !== key)
+    : [...lines.map((l) => ({ ...l })), { key, qty: 1, source: "manual" as const }];
+}
+
+/** 수량을 바꾼다. 0 이하로 내리면 줄을 뺀다. */
+export function setQty(lines: CartLine[], key: string, qty: number): CartLine[] {
+  if (qty <= 0) return lines.filter((l) => l.key !== key);
+  return lines.map((l) => (l.key === key ? { ...l, qty: Math.round(qty) } : { ...l }));
+}
+
+/**
  * 손으로 담은 줄과 배치에서 파생된 줄을 합친다.
  *
  * 같은 아이템이 양쪽에 있으면 수량을 더하고 source 를 both 로 둔다. 화면에서

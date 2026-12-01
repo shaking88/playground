@@ -1240,7 +1240,7 @@
 
 .cartItem {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1.4fr) minmax(0, 1.6fr) auto auto;
+  grid-template-columns: 56px minmax(0, 1.4fr) minmax(0, 1.6fr) auto auto auto;
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
@@ -1282,6 +1282,23 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.cartQty {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 4rem;
+}
+
+.cartQty input {
+  width: 3.5rem;
+  text-align: right;
+}
+
+.qtyFixed {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
 }
 
 .cartRemove {
@@ -1947,7 +1964,7 @@
   }
 
   .cartItem {
-    grid-template-columns: 44px minmax(0, 1fr) auto auto;
+    grid-template-columns: 44px minmax(0, 1fr) auto auto auto;
   }
 
   .cartWhere {

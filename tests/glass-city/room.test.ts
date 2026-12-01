@@ -12,6 +12,10 @@ import {
   hitTest,
   cartFromPlacements,
   mergeCart,
+  addToCart,
+  parseStoredCart,
+  setQty,
+  toggleCart,
 } from "../../app/glass-city/lib/room";
 import type { Placement, SpriteBox, CartLine } from "../../app/glass-city/lib/room";
 
@@ -217,5 +221,68 @@ describe("mergeCart", () => {
   it("빈 쪽이 있어도 된다", () => {
     expect(mergeCart([], [])).toEqual([]);
     expect(mergeCart(manual, [])).toEqual(manual);
+  });
+});
+
+describe("parseStoredCart", () => {
+  it("저장된 게 없으면 빈 장바구니", () => {
+    expect(parseStoredCart(null)).toEqual([]);
+  });
+
+  it("옛 형식(키 배열)은 수량 1 짜리 줄로 바꾼다", () => {
+    expect(parseStoredCart(`["8:630","900:3"]`)).toEqual([
+      { key: "8:630", qty: 1, source: "manual" },
+      { key: "900:3", qty: 1, source: "manual" },
+    ]);
+  });
+
+  it("새 형식은 그대로 읽는다", () => {
+    const raw = `[{"key":"900:3","qty":4,"source":"manual"}]`;
+    expect(parseStoredCart(raw)).toEqual([{ key: "900:3", qty: 4, source: "manual" }]);
+  });
+
+  it("망가진 JSON 은 빈 장바구니로 떨어진다", () => {
+    expect(parseStoredCart("{{{")).toEqual([]);
+  });
+
+  it("배열이 아니면 빈 장바구니로 떨어진다", () => {
+    expect(parseStoredCart(`{"key":"900:3"}`)).toEqual([]);
+  });
+
+  it("수량이 숫자가 아닌 줄은 1 로 고친다", () => {
+    expect(parseStoredCart(`[{"key":"900:3","qty":"넷"}]`)).toEqual([
+      { key: "900:3", qty: 1, source: "manual" },
+    ]);
+  });
+});
+
+describe("addToCart", () => {
+  it("없는 키는 수량 1 로 담는다", () => {
+    expect(addToCart([], ["900:3"])).toEqual([{ key: "900:3", qty: 1, source: "manual" }]);
+  });
+
+  it("이미 있는 키는 그대로 둔다(수량을 늘리지 않는다)", () => {
+    const start = [{ key: "900:3", qty: 4, source: "manual" as const }];
+    expect(addToCart(start, ["900:3"])).toEqual(start);
+  });
+});
+
+describe("toggleCart", () => {
+  it("없으면 담고 있으면 뺀다", () => {
+    const once = toggleCart([], "900:3");
+    expect(once).toHaveLength(1);
+    expect(toggleCart(once, "900:3")).toEqual([]);
+  });
+});
+
+describe("setQty", () => {
+  it("수량을 바꾼다", () => {
+    const start = [{ key: "900:3", qty: 1, source: "manual" as const }];
+    expect(setQty(start, "900:3", 5)[0].qty).toBe(5);
+  });
+
+  it("0 이하로 내리면 줄을 뺀다", () => {
+    const start = [{ key: "900:3", qty: 1, source: "manual" as const }];
+    expect(setQty(start, "900:3", 0)).toEqual([]);
   });
 });
