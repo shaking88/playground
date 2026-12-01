@@ -9,8 +9,9 @@ import {
   byDepth,
   sortedForDraw,
   toScreen,
+  hitTest,
 } from "../../app/glass-city/lib/room";
-import type { Placement } from "../../app/glass-city/lib/room";
+import type { Placement, SpriteBox } from "../../app/glass-city/lib/room";
 
 describe("방 좌표 한계", () => {
   it("게임과 같은 값을 쓴다", () => {
@@ -96,5 +97,69 @@ describe("sortedForDraw", () => {
   it("앞뒤가 같으면 id 로 갈라 순서가 흔들리지 않게 한다", () => {
     const ps = [at("b", 100, 200), at("a", 300, 200)];
     expect(sortedForDraw(ps).map((p) => p.id)).toEqual(["a", "b"]);
+  });
+});
+
+/** 가로 40 세로 40, 바닥 가운데가 앵커인 네모 스프라이트. */
+const box40 = (): SpriteBox => ({ w: 40, h: 40, anchorX: 20, anchorY: 40 });
+
+describe("hitTest", () => {
+  it("아무것도 없으면 null", () => {
+    expect(hitTest([], 100, 300, box40, () => true)).toBeNull();
+  });
+
+  it("bbox 안이고 불투명하면 집는다", () => {
+    // at("a",100,20) 의 바닥점은 (100,210) → 스프라이트는 x 80~120, y 170~210
+    const p = at("a", 100, 20);
+    expect(hitTest([p], 100, 200, box40, () => true)?.id).toBe("a");
+  });
+
+  it("bbox 밖이면 안 집는다", () => {
+    const p = at("a", 100, 20);
+    expect(hitTest([p], 100, 160, box40, () => true)).toBeNull();
+    expect(hitTest([p], 40, 200, box40, () => true)).toBeNull();
+  });
+
+  it("bbox 안이지만 투명하면 안 집는다", () => {
+    const p = at("a", 100, 20);
+    expect(hitTest([p], 100, 200, box40, () => false)).toBeNull();
+  });
+
+  it("겹치면 앞(앞뒤가 큰) 것을 집는다", () => {
+    // back 바닥점 y=305, front 바닥점 y=356. bbox 는 265~305 와 316~356.
+    // 겹치게 하려고 back 을 더 앞으로 당긴다.
+    const back = at("back", 100, 460); // 바닥점 y=349, bbox 309~349
+    const front = at("front", 100, 500); // 바닥점 y=362, bbox 322~362
+    expect(hitTest([back, front], 100, 340, box40, () => true)?.id).toBe("front");
+  });
+
+  it("앞것이 투명하면 뒤것으로 넘어간다", () => {
+    const back = at("back", 100, 460);
+    const front = at("front", 100, 500);
+    const opaque = (p: Placement) => p.id === "back";
+    expect(hitTest([back, front], 100, 340, box40, opaque)?.id).toBe("back");
+  });
+
+  it("box 가 null 인 가구는 건너뛴다", () => {
+    const p = at("a", 100, 20);
+    expect(
+      hitTest(
+        [p],
+        100,
+        200,
+        () => null,
+        () => true,
+      ),
+    ).toBeNull();
+  });
+
+  it("알파 판정에 스프라이트 안의 좌표를 넘긴다", () => {
+    const p = at("a", 100, 20);
+    const seen: [number, number][] = [];
+    hitTest([p], 110, 190, box40, (_p, lx, ly) => {
+      seen.push([lx, ly]);
+      return true;
+    });
+    expect(seen).toEqual([[30, 20]]);
   });
 });

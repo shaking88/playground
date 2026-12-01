@@ -72,3 +72,41 @@ export function byDepth(a: Placement, b: Placement): number {
 export function sortedForDraw(ps: Placement[]): Placement[] {
   return [...ps].sort(byDepth);
 }
+
+/** 스프라이트의 크기와 앵커. 앵커는 스프라이트 안에서 방 좌표가 놓이는 점이다. */
+export interface SpriteBox {
+  w: number;
+  h: number;
+  anchorX: number;
+  anchorY: number;
+}
+
+/**
+ * 화면 좌표 (sx, sy) 에서 집힌 가구를 고른다.
+ *
+ * 앞에 있는 것부터(앞뒤 내림차순) 보며, bbox 안이고 그 지점이 불투명한 첫
+ * 가구를 고른다. 가구 스프라이트는 투명 여백이 넓어서 bbox 만으로는 겹친 뒤
+ * 가구를 잘못 집는다.
+ *
+ * box·opaque 를 주입받아 이 함수 자체는 캔버스를 모른다.
+ */
+export function hitTest(
+  ps: Placement[],
+  sx: number,
+  sy: number,
+  box: (p: Placement) => SpriteBox | null,
+  opaque: (p: Placement, lx: number, ly: number) => boolean,
+): Placement | null {
+  const frontFirst = sortedForDraw(ps).reverse();
+  for (const p of frontFirst) {
+    const b = box(p);
+    if (!b) continue;
+    const { sx: ax, sy: ay } = toScreen(p.x, p.y);
+    const lx = sx - (ax - b.anchorX);
+    const ly = sy - (ay - b.anchorY);
+    if (lx < 0 || lx >= b.w || ly < 0 || ly >= b.h) continue;
+    if (!opaque(p, lx, ly)) continue;
+    return p;
+  }
+  return null;
+}
