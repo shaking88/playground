@@ -58,10 +58,24 @@ export function recolorMasked(
   return cCanvas;
 }
 
-/** 스프레이 colorMap 에서 밝기순(어두움→밝음) 색 그라데이션을 뽑는다. */
-export function sprayGradient(colorMap: number[]): number[] {
+/** 몸용 스프레이는 colorMap 중 이 다섯 슬롯이 그라데이션이다(번들 parts[0].upper). */
+const BODY_SPRAY_SLOTS = [10, 11, 12, 13, 14];
+
+/**
+ * 집용 스프레이(벽지·바닥·가구)가 쓰는 슬롯 전체.
+ * 번들의 parts[2] = { floor: [0..15], door: [0..15] } 와 같이, 집용은 16칸을
+ * 전부 그라데이션으로 쓴다. 몸용처럼 10~14 만 뽑으면 색의 실제 색조가 들어있는
+ * 0~9 번 슬롯을 버리게 되어 서로 다른 색이 같은 색으로 보이는 문제가 생긴다.
+ */
+export const HOUSE_SPRAY_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+/**
+ * 스프레이 colorMap 에서 밝기순(어두움→밝음) 색 그라데이션을 뽑는다.
+ * slots 를 생략하면 몸용 기본값(10~14)을 그대로 쓴다 — 아바타 손 아이템 경로는 바뀌지 않는다.
+ */
+export function sprayGradient(colorMap: number[], slots: number[] = BODY_SPRAY_SLOTS): number[] {
   const lum = (c: number) => 0.2126 * ((c >>> 16) & 255) + 0.7152 * ((c >>> 8) & 255) + 0.0722 * (c & 255);
-  const pick = [10, 11, 12, 13, 14].map((i) => colorMap[i]).filter((c): c is number => c != null);
+  const pick = slots.map((i) => colorMap[i]).filter((c): c is number => c != null);
   const base = pick.length ? pick : colorMap.filter((c): c is number => c != null);
   return [...base].sort((a, b) => lum(a) - lum(b));
 }
@@ -87,8 +101,12 @@ export function sampleGradient(grad: number[], t: number): number {
  * 게임의 "native" 스프레이처럼, 각 픽셀의 밝기로 스프레이 그라데이션에서 색을 고르고
  * 원래 명암을 보존한다. 검정에 가까운 저채도 픽셀(외곽선·회색 디테일)은 건드리지 않는다.
  */
-export function tintByLuminance(atlas: HTMLImageElement, spray: number[]): HTMLCanvasElement {
-  const grad = sprayGradient(spray);
+export function tintByLuminance(
+  atlas: HTMLImageElement,
+  spray: number[],
+  slots?: number[],
+): HTMLCanvasElement {
+  const grad = sprayGradient(spray, slots);
   const w = atlas.width;
   const h = atlas.height;
   const cv = document.createElement("canvas");

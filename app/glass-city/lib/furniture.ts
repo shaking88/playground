@@ -5,7 +5,7 @@ import { ALL_ITEMS, normalizeKind, partCoords } from "./game-data";
 import type { CatalogItem } from "./game-data";
 // 가구 리그에는 마스크가 없어 밝기 리컬러만 쓴다. recolorMasked 는 방 바닥용이고
 // room-render.ts 가 쓴다 — 여기서 import 하면 안 쓰는 import 가 되어 lint 가 막는다.
-import { tintByLuminance } from "./recolor";
+import { HOUSE_SPRAY_SLOTS, tintByLuminance } from "./recolor";
 import type { SpriteBox } from "./room";
 
 /** 가구·소품 리그 한 항목. */
@@ -157,7 +157,10 @@ export async function loadSprite(
   const atlas = await loadImg(src(atlasPath));
 
   // 색이 있으면 아틀라스를 먼저 칠한다. 가구 리그에는 마스크가 없어 밝기 기준으로 간다.
-  const painted: CanvasImageSource = colorMap ? tintByLuminance(atlas, colorMap) : atlas;
+  // 가구는 집용 스프레이로 칠하므로 16칸 전체를 그라데이션으로 쓴다.
+  const painted: CanvasImageSource = colorMap
+    ? tintByLuminance(atlas, colorMap, HOUSE_SPRAY_SLOTS)
+    : atlas;
 
   const pose = poseFor(rig, facing);
   const canvas = document.createElement("canvas");

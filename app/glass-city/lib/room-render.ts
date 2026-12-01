@@ -2,7 +2,7 @@ import surfaces from "./data/house-surfaces.json";
 import { loadImg, src } from "./asset";
 import type { CatalogItem } from "./game-data";
 import { loadSprite, spriteBoxOf } from "./furniture";
-import { recolorMasked, tintByLuminance } from "./recolor";
+import { HOUSE_SPRAY_SLOTS, recolorMasked, tintByLuminance } from "./recolor";
 import {
   CANVAS_H,
   CANVAS_W,
@@ -40,7 +40,8 @@ export async function loadSurfaces(
   let wall = surfaceCache.get(wallKey);
   if (!wall) {
     const base = await loadImg(src(surfaces.wall.image));
-    wall = colors.wall ? tintByLuminance(base, colors.wall) : base;
+    // 벽지도 집용 스프레이라 16칸 전체를 그라데이션으로 쓴다.
+    wall = colors.wall ? tintByLuminance(base, colors.wall, HOUSE_SPRAY_SLOTS) : base;
     surfaceCache.set(wallKey, wall);
   }
 
