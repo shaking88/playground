@@ -92,20 +92,47 @@ async function extractRegions() {
 
 /* ---------------------------------------------------------------- 번들 */
 
-/** index.html 이 불러오는 자바스크립트 번들을 전부 받아 하나로 잇는다. */
+/**
+ * index.html 이 불러오는 자바스크립트 번들과, 그 번들이 라우트별로 지연 로드하는
+ * 하위 청크까지 전부 받아 하나로 잇는다.
+ *
+ * `index.html` 에는 진입 번들(entry chunk) 하나만 `<script>` 로 걸려 있다. 가구
+ * 리그·방 스프라이트처럼 특정 화면에서만 쓰는 데이터는 그 진입 번들이
+ * `import()` 로 지연 로드하는 하위 청크 안에 있다. 진입 번들 텍스트 안에 그
+ * 청크들의 파일명(`<이름>-<해시>.js`)이 문자열로 그대로 박혀 있어서, 거기서
+ * 찾아 한 단계만 더 받으면 충분하다. 해시는 배포마다 바뀌므로 파일명을
+ * 하드코딩하지 않고 매번 새로 찾는다.
+ */
 async function fetchBundles() {
   const html = await getText('/');
-  const paths = [...html.matchAll(/["'](\/assets\/[^"']+\.js)["']/g)].map((m) => m[1]);
-  const unique = [...new Set(paths)];
-  if (unique.length === 0) throw new Error('index.html 에서 번들을 찾지 못했어요.');
+  const entryPaths = [...new Set([...html.matchAll(/["'](\/assets\/[^"']+\.js)["']/g)].map((m) => m[1]))];
+  if (entryPaths.length === 0) throw new Error('index.html 에서 번들을 찾지 못했어요.');
 
-  console.log(`번들 ${unique.length}개 내려받는 중…`);
-  const parts = [];
-  for (const path of unique) {
-    parts.push(await getText(path));
+  console.log(`진입 번들 ${entryPaths.length}개 내려받는 중…`);
+  const entryTexts = [];
+  for (const path of entryPaths) {
+    entryTexts.push(await getText(path));
     await sleep(POLITE_DELAY_MS);
   }
-  return { source: unique, text: parts.join('\n') };
+
+  // 진입 번들 텍스트에서 지연 청크 파일명을 찾는다. 이미 받은 건 다시 안 받는다.
+  const chunkNames = new Set();
+  for (const text of entryTexts) {
+    for (const m of text.matchAll(/[A-Za-z0-9_$-]+-[A-Za-z0-9_-]{8}\.js/g)) chunkNames.add(m[0]);
+  }
+  const lazyPaths = [...chunkNames]
+    .map((name) => `/assets/${name}`)
+    .filter((path) => !entryPaths.includes(path));
+
+  console.log(`지연 청크 ${lazyPaths.length}개 내려받는 중…`);
+  const lazyTexts = [];
+  for (const path of lazyPaths) {
+    lazyTexts.push(await getText(path));
+    await sleep(POLITE_DELAY_MS);
+  }
+
+  const source = [...entryPaths, ...lazyPaths];
+  return { source, text: [...entryTexts, ...lazyTexts].join('\n') };
 }
 
 /**
@@ -253,7 +280,9 @@ function extractFurniture(bundle) {
  * 따로 가리킨다. 바닥은 base + mask 쌍이라 마스크 리컬러가 되고, 벽지는
  * 마스크가 없어 밝기 리컬러로 간다.
  *
- * 크기는 2026-12-01 HAR 로 실측했다 — 벽지 231x210, 바닥 640x152, 문 88x210.
+ * 벽지는 번들에 크기 정보가 없어서 2026-12-01 HAR 로 실측한 231x210 을 하드코딩한다.
+ * 바닥·문 크기는 하드코딩이 아니라 번들의 `width`/`height` 필드를 regex 로 직접
+ * 캡처한 값이다(현재 640x152, 88x210).
  */
 function extractHouseSurfaces(bundle) {
   // house:{floor:{sprite:`…`,image:`…`,width:640,height:152,defaults:[…]},door:{…}}
@@ -366,7 +395,15 @@ await writeFile(
 );
 console.log(`번들 아이템 ${allItems.length}개 → lib/data/bundle-items.json`);
 
+// 가구 리그·방 표면 둘 다 뽑아서 검증까지 마친 뒤에만 쓴다. 번들 구조가 바뀌어
+// 하나라도 비거나 못 찾으면 여기서 멈추고, lib/data 의 기존 파일은 그대로 둔다 —
+// 빈 결과로 멀쩡한 파일을 덮어쓰는 것보다 스크립트가 시끄럽게 죽는 게 낫다.
 const furniture = extractFurniture(text);
+if (Object.keys(furniture).length === 0) {
+  throw new Error('가구·소품 리그를 하나도 못 찾음 — 번들 구조가 바뀌었을 수 있다.');
+}
+const surfaces = extractHouseSurfaces(text);
+
 await writeFile(
   join(OUT_DIR, 'furniture.json'),
   JSON.stringify(
@@ -383,7 +420,6 @@ await writeFile(
 );
 console.log(`가구·소품 리그 ${Object.keys(furniture).length}개`);
 
-const surfaces = extractHouseSurfaces(text);
 await writeFile(
   join(OUT_DIR, 'house-surfaces.json'),
   JSON.stringify({ source, fetchedAt, ...surfaces }, null, 2) + '\n',
