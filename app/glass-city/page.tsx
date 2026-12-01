@@ -6,13 +6,15 @@ import CityMap from "./CityMap";
 import ItemBrowser from "./ItemBrowser";
 import OutfitBuilder from "./OutfitBuilder";
 import RoomBuilder from "./RoomBuilder";
-import { ALL_ITEMS, REGIONS } from "./lib/game-data";
+import { ALL_ITEMS, HOME_SPRAYS, REGIONS } from "./lib/game-data";
 import {
   addToCart as addLines,
   cartFromPlacements,
+  cartFromSprays,
   mergeCart,
   parseStoredCart,
   setQty as setLineQty,
+  sprayUsage,
   toggleCart as toggleLine,
 } from "./lib/room";
 import type { CartLine, Placement } from "./lib/room";
@@ -76,10 +78,17 @@ export default function GlassCityPage() {
 
   const cartSet = useMemo(() => new Set(cart.map((l) => l.key)), [cart]);
 
-  // 장바구니는 손으로 담은 것과 배치에서 파생된 것을 합쳐 보여준다.
+  // 벽지·바닥·가구에 쓴 집용 스프레이 색과 칠한 횟수.
+  const sprayLines = useMemo(() => {
+    const sprays = HOME_SPRAYS.map((s) => ({ key: s.key, colorMap: s.colorMap }));
+    return sprayUsage(placements, roomColors, sprays);
+  }, [placements, roomColors]);
+
+  // 장바구니는 손으로 담은 것과 배치·칠한 색에서 파생된 것을 합쳐 보여준다.
   const fullCart = useMemo(
-    () => mergeCart(cart, cartFromPlacements(placements)),
-    [cart, placements],
+    () =>
+      mergeCart(cart, [...cartFromPlacements(placements), ...cartFromSprays(sprayLines)]),
+    [cart, placements, sprayLines],
   );
 
   // source가 "both"인 줄(손으로도 담고 방에도 놓은 아이템)은 합친 수량이 아니라
@@ -166,6 +175,7 @@ export default function GlassCityPage() {
             onGoToRegion={goToRegion}
             cart={fullCart}
             manualQty={manualQty}
+            sprayUsage={sprayLines}
             onAddToCart={addToCart}
             onRemoveFromCart={removeFromCart}
             onChangeQty={changeQty}

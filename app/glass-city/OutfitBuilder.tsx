@@ -114,6 +114,8 @@ interface Props {
   cart: CartLine[];
   /** 장바구니 키별로 "손으로 담은" 수량만. source가 both인 줄에서 몫을 가르는 데 쓴다. */
   manualQty: Map<string, number>;
+  /** 집용 스프레이별로 칠한 횟수. ShoppingCart 에 그대로 넘겨 보여준다. */
+  sprayUsage: { key: string; times: number }[];
   onAddToCart: (keys: string[]) => void;
   onRemoveFromCart: (key: string) => void;
   onChangeQty: (key: string, qty: number) => void;
@@ -124,6 +126,7 @@ export default function OutfitBuilder({
   onGoToRegion,
   cart,
   manualQty,
+  sprayUsage,
   onAddToCart,
   onRemoveFromCart,
   onChangeQty,
@@ -306,6 +309,7 @@ export default function OutfitBuilder({
         <ShoppingCart
           cart={cart}
           manualQty={manualQty}
+          sprayUsage={sprayUsage}
           onRemove={onRemoveFromCart}
           onChangeQty={onChangeQty}
           onClear={onClearCart}

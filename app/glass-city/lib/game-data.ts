@@ -404,6 +404,8 @@ export const MAX_PRICE = Math.max(...PRODUCTS.map((p) => p.price));
 
 /** 머리용 스프레이 한 종류. 색 스와치와 머리에 입힐 colorMap. */
 export interface HairSpray {
+  /** 카탈로그 아이템 키. 장바구니에 담으려면 CatalogItem.key 와 같아야 한다. */
+  key: string;
   name: string;
   price: number;
   swatch: string | null;
@@ -414,6 +416,8 @@ export interface HairSpray {
 function spraysFor(suffix: string): HairSpray[] {
   return PRODUCTS.filter((p) => p.kind === "spray" && p.name.includes(suffix) && p.colorMap)
     .map((p) => ({
+      // 키는 접미사를 떼기 전 원본 이름으로 만든다 — ALL_ITEMS 가 그 이름으로 키를 만든다.
+      key: itemKey(p.name, p.classNumber, p.style),
       name: p.name.replace(new RegExp(`\\s*\\(${suffix}\\)\\s*`), ""),
       price: p.price,
       swatch: swatchFromColorMap(p.colorMap),

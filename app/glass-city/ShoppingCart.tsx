@@ -11,6 +11,8 @@ interface Props {
   cart: CartLine[];
   /** 장바구니 키별로 "손으로 담은" 수량만. source가 both인 줄에서 입력칸에 보일 몫. */
   manualQty: Map<string, number>;
+  /** 집용 스프레이별로 칠한 횟수. 스프레이 줄 옆에 "N회 칠함"으로 보여준다. */
+  sprayUsage?: { key: string; times: number }[];
   onRemove: (key: string) => void;
   onChangeQty: (key: string, qty: number) => void;
   onClear: () => void;
@@ -23,6 +25,7 @@ interface Props {
 export default function ShoppingCart({
   cart,
   manualQty,
+  sprayUsage,
   onRemove,
   onChangeQty,
   onClear,
@@ -38,6 +41,12 @@ export default function ShoppingCart({
   const sourceByKey = useMemo(
     () => new Map(cart.map((l) => [l.key, l.source])),
     [cart],
+  );
+
+  // 스프레이 키별 칠한 횟수. 수량칸에 "N회 칠함"으로 덧붙인다.
+  const timesByKey = useMemo(
+    () => new Map((sprayUsage ?? []).map((u) => [u.key, u.times])),
+    [sprayUsage],
   );
 
   if (cart.length === 0) {
@@ -107,6 +116,15 @@ export default function ShoppingCart({
                     // 배치에서 온 수량은 방 탭에서 가구를 더 놓거나 지워야 바뀐다.
                     <span className={styles.qtyFixed} title="방에 놓은 개수입니다">
                       ×{line.qty}
+                      {timesByKey.has(item.key) && (
+                        <span
+                          className={styles.dim}
+                          title="캔 하나로 몇 번 칠할 수 있는지는 게임에서 확인하세요"
+                        >
+                          {" "}
+                          · {timesByKey.get(item.key)}회 칠함
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <>
@@ -128,6 +146,15 @@ export default function ShoppingCart({
                       {source === "both" && (
                         <span className={styles.qtyRoomNote} title="방에 놓은 개수가 더해져 있어요">
                           + 방 {roomAmount}개
+                        </span>
+                      )}
+                      {timesByKey.has(item.key) && (
+                        <span
+                          className={styles.dim}
+                          title="캔 하나로 몇 번 칠할 수 있는지는 게임에서 확인하세요"
+                        >
+                          {" "}
+                          · {timesByKey.get(item.key)}회 칠함
                         </span>
                       )}
                     </>

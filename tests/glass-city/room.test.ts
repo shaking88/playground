@@ -11,13 +11,16 @@ import {
   toScreen,
   hitTest,
   cartFromPlacements,
+  cartFromSprays,
   mergeCart,
   addToCart,
   parseStoredCart,
   setQty,
+  sprayUsage,
   toggleCart,
 } from "../../app/glass-city/lib/room";
 import type { Placement, SpriteBox, CartLine } from "../../app/glass-city/lib/room";
+import { ALL_ITEMS, HOME_SPRAYS } from "../../app/glass-city/lib/game-data";
 
 describe("방 좌표 한계", () => {
   it("게임과 같은 값을 쓴다", () => {
@@ -284,5 +287,61 @@ describe("setQty", () => {
   it("0 이하로 내리면 줄을 뺀다", () => {
     const start = [{ key: "900:3", qty: 1, source: "manual" as const }];
     expect(setQty(start, "900:3", 0)).toEqual([]);
+  });
+});
+
+const mint = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+const navy = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9];
+const sprays = [
+  { key: "175:1", colorMap: mint },
+  { key: "175:2", colorMap: navy },
+];
+
+describe("sprayUsage", () => {
+  it("아무 색도 안 쓰면 빈 목록", () => {
+    expect(sprayUsage([], { wall: null, floor: null }, sprays)).toEqual([]);
+  });
+
+  it("벽지와 바닥에 같은 색을 쓰면 2회", () => {
+    expect(sprayUsage([], { wall: mint, floor: mint }, sprays)).toEqual([
+      { key: "175:1", times: 2 },
+    ]);
+  });
+
+  it("가구에 쓴 색도 센다", () => {
+    const ps: Placement[] = [
+      { id: "a", itemKey: "900:3", x: 0, y: 0, facing: 0, colorMap: mint },
+      { id: "b", itemKey: "900:3", x: 0, y: 0, facing: 0, colorMap: navy },
+    ];
+    expect(sprayUsage(ps, { wall: null, floor: null }, sprays)).toEqual([
+      { key: "175:1", times: 1 },
+      { key: "175:2", times: 1 },
+    ]);
+  });
+
+  it("목록에 없는 colorMap 은 센다", () => {
+    const ps: Placement[] = [
+      { id: "a", itemKey: "900:3", x: 0, y: 0, facing: 0, colorMap: [0] },
+    ];
+    expect(sprayUsage(ps, { wall: null, floor: null }, sprays)).toEqual([]);
+  });
+});
+
+describe("cartFromSprays", () => {
+  it("쓴 색마다 1개씩 담는다 — 칠한 횟수와 무관하게", () => {
+    expect(cartFromSprays([{ key: "175:1", times: 7 }])).toEqual([
+      { key: "175:1", qty: 1, source: "room" },
+    ]);
+  });
+
+  it("빈 사용량은 빈 장바구니", () => {
+    expect(cartFromSprays([])).toEqual([]);
+  });
+});
+
+describe("HOME_SPRAYS 키", () => {
+  it("모든 집용 스프레이 키가 카탈로그에 있다", () => {
+    const keys = new Set(ALL_ITEMS.map((i) => i.key));
+    expect(HOME_SPRAYS.filter((s) => !keys.has(s.key)).map((s) => s.name)).toEqual([]);
   });
 });

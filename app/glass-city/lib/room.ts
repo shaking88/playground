@@ -190,6 +190,47 @@ export function setQty(lines: CartLine[], key: string, qty: number): CartLine[] 
 }
 
 /**
+ * 쓴 집용 스프레이와 칠한 횟수를 센다.
+ *
+ * 벽지·바닥·가구 하나하나가 1회다. 게임도 한 번 칠할 때 스프레이를 1회 쓴다.
+ * 어느 스프레이인지는 colorMap 이 같은 것으로 맞춘다.
+ */
+export function sprayUsage(
+  placements: Placement[],
+  colors: { wall: number[] | null; floor: number[] | null },
+  sprays: { key: string; colorMap: number[] }[],
+): { key: string; times: number }[] {
+  const keyByColor = new Map(sprays.map((s) => [s.colorMap.join(","), s.key]));
+  const times = new Map<string, number>();
+
+  const count = (cm: number[] | null) => {
+    if (!cm) return;
+    const key = keyByColor.get(cm.join(","));
+    if (!key) return; // 카탈로그에 없는 색은 셀 수 없다
+    times.set(key, (times.get(key) ?? 0) + 1);
+  };
+
+  count(colors.wall);
+  count(colors.floor);
+  for (const p of placements) count(p.colorMap);
+
+  return [...times].map(([key, n]) => ({ key, times: n }));
+}
+
+/**
+ * 쓴 스프레이를 장바구니 줄로 바꾼다.
+ *
+ * 칠한 횟수가 몇 번이든 캔은 1개씩만 담는다. 카탈로그에 캔 하나의 충전
+ * 횟수(charges)가 없어서 — 소지한 아이템 인스턴스에만 있는 서버 필드다 —
+ * 몇 캔이 필요한지 계산할 수 없다. 칠한 횟수는 화면에서 따로 보여준다.
+ */
+export function cartFromSprays(
+  usage: { key: string; times: number }[],
+): CartLine[] {
+  return usage.map((u) => ({ key: u.key, qty: 1, source: "room" }));
+}
+
+/**
  * 손으로 담은 줄과 배치에서 파생된 줄을 합친다.
  *
  * 같은 아이템이 양쪽에 있으면 수량을 더하고 source 를 both 로 둔다. 화면에서
