@@ -1,6 +1,7 @@
 import rigRegistry from "./data/rig-registry.json";
 import accessorySlots from "./data/accessory-slots.json";
 import heldItems from "./data/held-items.json";
+import { loadImg, src } from "./asset";
 import type { CatalogItem } from "./game-data";
 import { recolorMasked, tintByLuminance } from "./recolor";
 
@@ -35,10 +36,6 @@ export function accessoryHeadSlot(style: number, name: string): number {
   if (/안경|선글라스|고글|담배|마스크|귀걸이|이어링/.test(name)) return 1; // 눈·귀
   return 0; // 모자·가발·왕관·머리띠·핀·뿔 등은 정수리
 }
-
-// 리그·스프라이트는 CORS 가 막혀 있어 같은 출처 프록시로 받는다. (route.ts 참고)
-const PROXY = "/glass-city/asset";
-const src = (path: string) => PROXY + (path.startsWith("/") ? path : "/" + path);
 
 /**
  * 아바타 렌더러.
@@ -87,27 +84,12 @@ const SLOT_FLAG = 65535; // frame 값이 이것이면 자식이 붙는 슬롯
 const FLIP_FLAG = 16; // flags 비트: 좌우 반전
 
 const rigCache = new Map<string, Promise<Rig>>();
-const imgCache = new Map<string, Promise<HTMLImageElement>>();
 
 function loadRig(path: string): Promise<Rig> {
   let p = rigCache.get(path);
   if (!p) {
     p = fetch(src(path)).then((r) => r.json());
     rigCache.set(path, p);
-  }
-  return p;
-}
-
-function loadImg(url: string): Promise<HTMLImageElement> {
-  let p = imgCache.get(url);
-  if (!p) {
-    p = new Promise((res, rej) => {
-      const img = new Image();
-      img.onload = () => res(img);
-      img.onerror = rej;
-      img.src = url;
-    });
-    imgCache.set(url, p);
   }
   return p;
 }

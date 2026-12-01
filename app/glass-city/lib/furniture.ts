@@ -1,5 +1,6 @@
 import furnitureFile from "./data/furniture.json";
 import heldItems from "./data/held-items.json";
+import { loadImg, src } from "./asset";
 import { ALL_ITEMS, normalizeKind, partCoords } from "./game-data";
 import type { CatalogItem } from "./game-data";
 // 가구 리그에는 마스크가 없어 밝기 리컬러만 쓴다. recolorMasked 는 방 바닥용이고
@@ -40,10 +41,6 @@ const HELD = (heldItems.items ?? {}) as Record<
 const LITERAL_SKU_COORDS: Record<string, { classNumber: number; style: number }> = {
   "container-ice-chest": { classNumber: 901, style: 431 },
 };
-
-/** 리그·스프라이트는 CORS 가 막혀 있어 같은 출처 프록시로 받는다. */
-const PROXY = "/glass-city/asset";
-const src = (path: string) => PROXY + (path.startsWith("/") ? path : "/" + path);
 
 /**
  * 방 바닥에 놓을 수 있는 종류.
@@ -113,7 +110,6 @@ interface Rig {
 const FLIP_FLAG = 16; // flags 비트: 좌우 반전
 
 const rigCache = new Map<string, Promise<Rig>>();
-const imgCache = new Map<string, Promise<HTMLImageElement>>();
 const spriteCache = new Map<string, { canvas: HTMLCanvasElement; box: SpriteBox }>();
 
 function loadRig(path: string): Promise<Rig> {
@@ -121,20 +117,6 @@ function loadRig(path: string): Promise<Rig> {
   if (!p) {
     p = fetch(src(path)).then((r) => r.json());
     rigCache.set(path, p);
-  }
-  return p;
-}
-
-function loadImg(url: string): Promise<HTMLImageElement> {
-  let p = imgCache.get(url);
-  if (!p) {
-    p = new Promise((res, rej) => {
-      const img = new Image();
-      img.onload = () => res(img);
-      img.onerror = rej;
-      img.src = url;
-    });
-    imgCache.set(url, p);
   }
   return p;
 }

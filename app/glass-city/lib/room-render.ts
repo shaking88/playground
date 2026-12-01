@@ -1,4 +1,5 @@
 import surfaces from "./data/house-surfaces.json";
+import { loadImg, src } from "./asset";
 import type { CatalogItem } from "./game-data";
 import { loadSprite, spriteBoxOf } from "./furniture";
 import { recolorMasked, tintByLuminance } from "./recolor";
@@ -13,10 +14,6 @@ import {
 } from "./room";
 import type { Placement } from "./room";
 
-/** 리그·스프라이트는 CORS 가 막혀 있어 같은 출처 프록시로 받는다. */
-const PROXY = "/glass-city/asset";
-const src = (path: string) => PROXY + (path.startsWith("/") ? path : "/" + path);
-
 export const WALL_DEFAULTS = surfaces.wall.defaults as number[];
 export const FLOOR_DEFAULTS = surfaces.floor.defaults as number[];
 
@@ -24,22 +21,6 @@ export const FLOOR_DEFAULTS = surfaces.floor.defaults as number[];
 export interface RoomColors {
   wall: number[] | null;
   floor: number[] | null;
-}
-
-const imgCache = new Map<string, Promise<HTMLImageElement>>();
-
-function loadImg(url: string): Promise<HTMLImageElement> {
-  let p = imgCache.get(url);
-  if (!p) {
-    p = new Promise((res, rej) => {
-      const img = new Image();
-      img.onload = () => res(img);
-      img.onerror = rej;
-      img.src = url;
-    });
-    imgCache.set(url, p);
-  }
-  return p;
 }
 
 const surfaceCache = new Map<string, CanvasImageSource>();
