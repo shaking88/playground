@@ -106,7 +106,15 @@ export default function ShoppingCart({
                       min={1}
                       value={line.qty}
                       aria-label={`${item.name} 개수`}
-                      onChange={(e) => onChangeQty(item.key, Number(e.target.value))}
+                      onChange={(e) => {
+                        // 숫자를 지우고 다시 입력하는 중(빈 문자열 → NaN)에는 아직
+                        // 반영하지 않는다. 그 순간 수량 0으로 잘못 전달되면 줄이
+                        // 사라져 버린다 — 지우는 동안은 현재 값을 유지한다.
+                        const next = Number(e.target.value);
+                        if (Number.isFinite(next) && next >= 1) {
+                          onChangeQty(item.key, next);
+                        }
+                      }}
                     />
                   )}
                 </span>
