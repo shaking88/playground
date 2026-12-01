@@ -110,3 +110,46 @@ export function hitTest(
   }
   return null;
 }
+
+/** 장바구니 한 줄이 어디서 왔는지. */
+export type CartSource = "manual" | "room" | "both";
+
+/** 장바구니 한 줄. */
+export interface CartLine {
+  key: string;
+  qty: number;
+  source: CartSource;
+}
+
+/** 배치에서 장바구니 줄을 뽑는다. 같은 아이템을 여러 개 놓으면 그게 수량이 된다. */
+export function cartFromPlacements(ps: Placement[]): CartLine[] {
+  const byKey = new Map<string, CartLine>();
+  for (const p of ps) {
+    const line = byKey.get(p.itemKey);
+    if (line) line.qty += 1;
+    else byKey.set(p.itemKey, { key: p.itemKey, qty: 1, source: "room" });
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * 손으로 담은 줄과 배치에서 파생된 줄을 합친다.
+ *
+ * 같은 아이템이 양쪽에 있으면 수량을 더하고 source 를 both 로 둔다. 화면에서
+ * "배치를 지워야 줄어드는 수량"을 구분해 보여주려고 source 를 남긴다.
+ */
+export function mergeCart(manual: CartLine[], room: CartLine[]): CartLine[] {
+  const out: CartLine[] = manual.map((l) => ({ ...l }));
+  const idx = new Map(out.map((l, i) => [l.key, i]));
+  for (const l of room) {
+    const i = idx.get(l.key);
+    if (i === undefined) {
+      out.push({ ...l });
+      idx.set(l.key, out.length - 1);
+    } else {
+      out[i].qty += l.qty;
+      out[i].source = "both";
+    }
+  }
+  return out;
+}

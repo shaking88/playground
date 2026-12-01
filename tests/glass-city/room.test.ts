@@ -10,8 +10,10 @@ import {
   sortedForDraw,
   toScreen,
   hitTest,
+  cartFromPlacements,
+  mergeCart,
 } from "../../app/glass-city/lib/room";
-import type { Placement, SpriteBox } from "../../app/glass-city/lib/room";
+import type { Placement, SpriteBox, CartLine } from "../../app/glass-city/lib/room";
 
 describe("방 좌표 한계", () => {
   it("게임과 같은 값을 쓴다", () => {
@@ -52,6 +54,11 @@ describe("clampY", () => {
 /** 테스트용 배치 한 개. */
 function at(id: string, x: number, y: number): Placement {
   return { id, itemKey: `900:${id}`, x, y, facing: 0, colorMap: null };
+}
+
+/** 같은 아이템을 여러 번 놓는 테스트용 배치. */
+function placed(itemKey: string, id: string): Placement {
+  return { id, itemKey, x: 100, y: 100, facing: 0, colorMap: null };
 }
 
 describe("toScreen", () => {
@@ -161,5 +168,54 @@ describe("hitTest", () => {
       return true;
     });
     expect(seen).toEqual([[30, 20]]);
+  });
+});
+
+describe("cartFromPlacements", () => {
+  it("빈 배치는 빈 장바구니", () => {
+    expect(cartFromPlacements([])).toEqual([]);
+  });
+
+  it("같은 아이템 4개 배치는 qty 4", () => {
+    const ps = [
+      placed("900:3", "a"),
+      placed("900:3", "b"),
+      placed("900:3", "c"),
+      placed("900:3", "d"),
+    ];
+    expect(cartFromPlacements(ps)).toEqual([{ key: "900:3", qty: 4, source: "room" }]);
+  });
+
+  it("처음 놓인 순서를 지킨다", () => {
+    const ps = [placed("900:9", "a"), placed("900:3", "b"), placed("900:9", "c")];
+    expect(cartFromPlacements(ps).map((l) => l.key)).toEqual(["900:9", "900:3"]);
+  });
+});
+
+describe("mergeCart", () => {
+  const manual: CartLine[] = [{ key: "8:630", qty: 1, source: "manual" }];
+
+  it("겹치지 않으면 이어 붙인다", () => {
+    const room: CartLine[] = [{ key: "900:3", qty: 2, source: "room" }];
+    expect(mergeCart(manual, room)).toEqual([
+      { key: "8:630", qty: 1, source: "manual" },
+      { key: "900:3", qty: 2, source: "room" },
+    ]);
+  });
+
+  it("같은 키는 수량을 더하고 source 를 both 로 둔다", () => {
+    const room: CartLine[] = [{ key: "8:630", qty: 2, source: "room" }];
+    expect(mergeCart(manual, room)).toEqual([{ key: "8:630", qty: 3, source: "both" }]);
+  });
+
+  it("원본을 바꾸지 않는다", () => {
+    const room: CartLine[] = [{ key: "8:630", qty: 2, source: "room" }];
+    mergeCart(manual, room);
+    expect(manual[0].qty).toBe(1);
+  });
+
+  it("빈 쪽이 있어도 된다", () => {
+    expect(mergeCart([], [])).toEqual([]);
+    expect(mergeCart(manual, [])).toEqual(manual);
   });
 });
