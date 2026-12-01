@@ -6,7 +6,7 @@ import AvatarStage from "./AvatarStage";
 import AvatarThumb from "./AvatarThumb";
 import ItemCombobox from "./ItemCombobox";
 import ShoppingCart from "./ShoppingCart";
-import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS } from "./lib/game-data";
+import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS, partCoords } from "./lib/game-data";
 import type { CatalogItem, HairSpray } from "./lib/game-data";
 import {
   accessoryHeadSlot,
@@ -14,7 +14,6 @@ import {
   bodySupportsSpray,
   headSupportsSpray,
   isHoldable,
-  partCoords,
 } from "./lib/avatar";
 import { SLOTS, buildRenderOptions, outfitName } from "./lib/outfit";
 import type { Slot } from "./lib/outfit";

@@ -1,6 +1,6 @@
-import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS } from "./game-data";
+import { ALL_ITEMS, HAIR_SPRAYS, BODY_SPRAYS, partCoords } from "./game-data";
 import type { HairSpray } from "./game-data";
-import { accessoryHeadSlot, partCoords } from "./avatar";
+import { accessoryHeadSlot } from "./avatar";
 import type { BodyPart, HeadPart, RenderAccessory, RenderOptions } from "./avatar";
 
 export interface Slot {

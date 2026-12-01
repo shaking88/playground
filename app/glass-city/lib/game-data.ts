@@ -197,6 +197,21 @@ export interface CatalogItem {
   notSold: boolean;
 }
 
+/** 아이템 키에서 classNumber·style 을 뽑는다. 종류별 기본 classNumber 로 보정. */
+export function partCoords(
+  item: CatalogItem,
+): { classNumber: number; style: number } | null {
+  const m = /^(\d+):(\d+):/.exec(item.key);
+  if (m) return { classNumber: Number(m[1]), style: Number(m[2]) };
+  // bundle:/stock: 형식은 style 만 있다. 종류로 classNumber 를 메운다.
+  const m2 = /^(?:bundle|stock):(\d+):/.exec(item.key);
+  if (m2) {
+    const cn = item.kind === "head" ? 8 : item.kind === "body" ? 3 : null;
+    if (cn !== null) return { classNumber: cn, style: Number(m2[1]) };
+  }
+  return null;
+}
+
 interface BundleItem {
   style: number;
   name: string;
