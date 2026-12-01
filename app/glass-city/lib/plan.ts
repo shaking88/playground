@@ -21,7 +21,12 @@ export function cheapestSeller(item: CatalogItem): Seller | null {
 export interface PlanLine {
   item: CatalogItem;
   seller: Seller | null;
+  /** 단가. 모르면 null. */
   price: number | null;
+  /** 사야 할 개수. */
+  qty: number;
+  /** 단가 × 개수. 단가를 모르면 null. */
+  lineTotal: number | null;
 }
 
 export interface Stop {
@@ -51,21 +56,32 @@ export interface Plan {
 }
 
 /**
- * 장바구니(아이템 키 목록)를 구매 계획으로 바꾼다.
+ * 장바구니(아이템 키와 개수)를 구매 계획으로 바꾼다.
  *
  * 각 아이템의 최저가 판매처를 고르고, 들러야 할 지역을 묶어 동선을 짠다.
  * startId 를 주면 거기서 출발하는 순서로 정렬한다.
  */
-export function buildPlan(keys: string[], startId?: string): Plan {
+export function buildPlan(
+  entries: { key: string; qty: number }[],
+  startId?: string,
+): Plan {
   const lines: PlanLine[] = [];
-  for (const key of keys) {
+  for (const { key, qty } of entries) {
+    if (qty <= 0) continue;
     const item = ITEM_BY_KEY.get(key);
     if (!item) continue;
     const seller = cheapestSeller(item);
-    lines.push({ item, seller, price: seller?.price ?? null });
+    const price = seller?.price ?? null;
+    lines.push({
+      item,
+      seller,
+      price,
+      qty,
+      lineTotal: price === null ? null : price * qty,
+    });
   }
 
-  const total = lines.reduce((sum, l) => sum + (l.price ?? 0), 0);
+  const total = lines.reduce((sum, l) => sum + (l.lineTotal ?? 0), 0);
   const unknownCount = lines.filter((l) => l.seller && l.price === null).length;
   const unbuyableCount = lines.filter((l) => !l.seller || !l.seller.region).length;
 
