@@ -649,13 +649,18 @@ import { describe, expect, it } from "vitest";
 import { ALL_ITEMS } from "../../app/glass-city/lib/game-data";
 import { buildPlan, cheapestSeller } from "../../app/glass-city/lib/plan";
 
-/** 가격을 아는 아이템 하나와 그 최저가. */
+/**
+ * 가격과 판매 지역을 모두 아는 아이템 하나와 그 최저가.
+ *
+ * region 까지 확인하는 이유는 아래 "들러야 할 지역" 테스트가 그걸 쓰기 때문이다.
+ * 가격만 보고 고르면 카탈로그 순서가 바뀔 때 그 테스트가 흔들린다.
+ */
 function pricedItem(): { key: string; price: number } {
   for (const item of ALL_ITEMS) {
-    const price = cheapestSeller(item)?.price;
-    if (price != null) return { key: item.key, price };
+    const seller = cheapestSeller(item);
+    if (seller?.price != null && seller.region) return { key: item.key, price: seller.price };
   }
-  throw new Error("가격 있는 아이템이 카탈로그에 없다");
+  throw new Error("가격과 지역을 함께 아는 아이템이 카탈로그에 없다");
 }
 
 describe("buildPlan 수량", () => {
@@ -1543,11 +1548,14 @@ import { ALL_ITEMS } from "../../app/glass-city/lib/game-data";
 import { isPlaceable, PLACEABLE_ITEMS, rigFor } from "../../app/glass-city/lib/furniture";
 
 describe("PLACEABLE_ITEMS", () => {
-  it("가구·수납·물건·종이·주사위만 들어간다", () => {
-    const kinds = new Set(PLACEABLE_ITEMS.map((i) => i.kind));
-    expect([...kinds].sort()).toEqual(
-      ["container", "dice", "furniture", "object", "paper"].filter((k) => kinds.has(k)),
-    );
+  it("가구·수납·물건·종이·주사위 말고는 안 들어간다", () => {
+    const allowed = ["container", "dice", "furniture", "object", "paper"];
+    const bad = PLACEABLE_ITEMS.filter((i) => !allowed.includes(i.kind));
+    expect(bad.map((i) => `${i.name}(${i.kind})`)).toEqual([]);
+  });
+
+  it("가구가 적어도 하나는 들어간다", () => {
+    expect(PLACEABLE_ITEMS.some((i) => i.kind === "furniture")).toBe(true);
   });
 
   it("머리나 몸은 안 들어간다", () => {
@@ -1596,7 +1604,9 @@ import furnitureFile from "./data/furniture.json";
 import heldItems from "./data/held-items.json";
 import { ALL_ITEMS, normalizeKind, partCoords } from "./game-data";
 import type { CatalogItem } from "./game-data";
-import { recolorMasked, tintByLuminance } from "./recolor";
+// 가구 리그에는 마스크가 없어 밝기 리컬러만 쓴다. recolorMasked 는 방 바닥용이고
+// room-render.ts 가 쓴다 — 여기서 import 하면 안 쓰는 import 가 되어 lint 가 막는다.
+import { tintByLuminance } from "./recolor";
 import type { SpriteBox } from "./room";
 
 /** 가구·소품 리그 한 항목. */
@@ -1823,7 +1833,7 @@ export function isOpaqueAt(
 - [ ] **Step 6: 테스트가 통과하는 걸 확인**
 
 Run: `npm test`
-Expected: PASS — 이 스텝에서 더한 8개 통과
+Expected: PASS — 이 스텝에서 더한 9개 통과
 
 `rigFor` 테스트에서 빠진 아이템이 나오면, 그 아이템의 `classNumber:style` 이 `furniture.json` 과 `held-items.json` 중 어디에도 없는 것이다. 어느 쪽에 있어야 하는지 확인하고 Task 8의 추출을 고친다.
 
@@ -2084,7 +2094,9 @@ import ItemCombobox from "./ItemCombobox";
 import { isOpaqueAt, PLACEABLE_ITEMS, spriteBoxOf } from "./lib/furniture";
 import { HOME_SPRAYS } from "./lib/game-data";
 import type { CatalogItem } from "./lib/game-data";
-import { drawRoom, FLOOR_DEFAULTS, WALL_DEFAULTS } from "./lib/room-render";
+// 기본색은 colorMap: null 로 두고 loadSurfaces 가 처리한다. WALL_DEFAULTS·
+// FLOOR_DEFAULTS 를 여기서 쓸 일이 없어 import 하지 않는다.
+import { drawRoom } from "./lib/room-render";
 import type { RoomColors } from "./lib/room-render";
 import { CANVAS_H, CANVAS_W, clampX, clampY, hitTest } from "./lib/room";
 import type { Placement } from "./lib/room";
