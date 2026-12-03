@@ -19,8 +19,8 @@ export const companyPolicy: FlexTimePolicy = {
     5: { start: "10:00", end: "12:00" }, // 금
   },
 
-  // 휴게시간: 근무 4시간을 채울 때마다 30분 차감 (상한 없음)
-  // → 체류 4h미만 0 / 4h~8h30m 30분 / 8h30m~13h 60분 / 13h 초과 90분
+  // 휴게시간: 근무 4시간을 넘겨서 일할 때마다 30분 차감 (상한 없음)
+  // → 체류 4h까지 0 / 4h초과~8h30m 30분 / 8h30m초과~13h 60분 / 13h 초과 90분
   breakRule: { intervalHours: 4, deductMinutes: 30 },
 
   // 출근 시각 미지정 시 기본 08:30
@@ -31,4 +31,7 @@ export const companyPolicy: FlexTimePolicy = {
 
   // 공휴일 1일당 -8시간
   holidayDeductHours: 8,
+
+  // 야근식대: 체류 11시간 30분 이상이면 1만원 청구 가능 (11시간부터 미리 알려준다)
+  nightMeal: { eligibleHours: 11.5, warnHours: 11, amount: 10000 },
 };

@@ -32,19 +32,22 @@ export function formatDuration(minutes: number): string {
 
 /**
  * 총 체류시간(gross, 분)에 대한 휴게 차감(분).
- * 회사 근태 시스템과 동일한 "블록 완성 즉시 차감" 방식.
- * intervalHours 짜리 근무 블록을 하나 채울 때마다 deductMinutes 를 통째로 차감하고,
+ * 회사 근태 시스템과 동일한 "블록을 넘어서 일할 때 차감" 방식.
+ * intervalHours 짜리 근무 블록을 넘겨서 일하면 그때 deductMinutes 를 통째로 차감하고,
  * 다음 블록은 그 휴게가 끝난 뒤부터 다시 센다. 상한은 없다.
- *   블록 k 완성 시점(gross) = work + (k-1) × (work + deduct)
+ *
+ * 경계는 배타적이다 — 블록을 딱 맞게 채우고 퇴근하면 중간에 쉴 일이 없으므로 차감하지 않는다.
+ * (체류 4h00m → 실근무 4h00m, 차감 0. 4h01m 부터 30분 차감)
+ *   블록 k 를 넘기는 시점(gross) = work + (k-1) × (work + deduct) + 1
  * 예) interval=4h, deduct=30m → 경계 240 / 510 / 780 / 1050 ...
- *   239→0 / 240~509→30 / 510~779→60 / 780~1049→90
+ *   ~240→0 / 241~510→30 / 511~780→60 / 781~1050→90
  * 검증: 회사 2026-08 실적 15일 전건 일치 (예 8h46m→60m, 13h02m→90m)
  */
 export function breakForGross(grossMinutes: number, policy: FlexTimePolicy): number {
   const work = policy.breakRule.intervalHours * 60;
   const brk = policy.breakRule.deductMinutes;
-  if (grossMinutes < work) return 0;
-  const blocks = Math.floor((grossMinutes - work) / (work + brk)) + 1;
+  if (grossMinutes <= work) return 0;
+  const blocks = Math.ceil((grossMinutes - work) / (work + brk));
   return blocks * brk;
 }
 
@@ -213,7 +216,7 @@ export function buildMonthlyPlan(
   const days: DayPlan[] = [];
   const flexIdx: number[] = []; // 자동 분배 대상(override 없는 근무/반차/반반차)
   let fixedNetSum = 0; // 강제 퇴근일 + 사용자가 고정한 날의 net 합
-  let annualDeductMin = 0; // 연차(종일)로 분배 목표에서 뺄 시간
+  let leaveDeductMin = 0; // 휴가(연차 8h/반차 4h/반반차 2h)로 분배 목표에서 뺄 시간
 
   for (let d = 1; d <= total; d++) {
     const wd = new Date(year, month, d).getDay() as Weekday;
@@ -229,6 +232,12 @@ export function buildMonthlyPlan(
     const ov = overrides[date];
     const fixed = ov && ov.start && ov.end ? { start: ov.start, end: ov.end } : null;
 
+    // 휴가는 종류를 불문하고(직접 수정한 날 포함) 분배 목표에서 명목 시간만큼 뺀다.
+    // 요약의 필요 근무시간(leaveCreditMinutes)과 같은 기준이어야 연장이 부풀지 않는다.
+    if (type === "annual" || type === "half" || type === "quarter") {
+      leaveDeductMin += LEAVE_HOURS[type] * 60;
+    }
+
     if (type === "work" && policy.mandatoryLeave[wd]) {
       // 강제 퇴근일(금): override 있으면 그 값, 없으면 기본 출근 → 강제 퇴근
       plan.startTime = fixed?.start ?? policy.defaultStartTime;
@@ -243,36 +252,33 @@ export function buildMonthlyPlan(
       } else {
         flexIdx.push(days.length);
       }
-    } else if (type === "annual") {
-      annualDeductMin += LEAVE_HOURS.annual * 60;
     }
     days.push(plan);
   }
 
-  // (기준 − 연차분 − 고정분)을 override 없는 날에 30분 블록으로 균등 분배
-  const distTarget = Math.max(0, baseMin - annualDeductMin);
+  // (기준 − 휴가분 − 고정분)을 override 없는 날에 30분 블록으로 균등 분배
+  const distTarget = Math.max(0, baseMin - leaveDeductMin);
   const remaining = Math.max(0, distTarget - fixedNetSum);
   if (flexIdx.length > 0) {
     const unit = 30;
-    const totalBlocks = Math.round(remaining / unit);
+    // 반차/반반차 날은 남들보다 4h/2h 적게 일한다. 그만큼 되더해 균등 분배(share)한 뒤
+    // 각 날에서 다시 빼면 "하루 몫은 같고 휴가만큼만 덜 일하는" 배분이 된다.
+    // 빼기는 반드시 net(실근무) 기준 — 퇴근시각에서 빼면 휴게 경계를 넘을 때 감소분이 어긋난다.
+    const cuts = flexIdx.map((dayIdx) => {
+      const t = days[dayIdx].type;
+      return t === "half" || t === "quarter" ? LEAVE_HOURS[t] * 60 : 0;
+    });
+    const cutSum = cuts.reduce((a, b) => a + b, 0);
+    const totalBlocks = Math.round((remaining + cutSum) / unit);
     const n = flexIdx.length;
     const base = Math.floor(totalBlocks / n);
     const extra = totalBlocks % n; // 남는 블록은 일부 날에 +30분씩
     flexIdx.forEach((dayIdx, k) => {
-      const net = (base + (k < extra ? 1 : 0)) * unit;
+      const share = (base + (k < extra ? 1 : 0)) * unit;
+      const net = Math.max(0, share - cuts[k]);
       days[dayIdx].startTime = policy.defaultStartTime;
       days[dayIdx].endTime = endFromNet(policy.defaultStartTime, net, policy);
     });
-  }
-
-  // 반차/반반차(override 없는 것)는 분배된 퇴근시각에서 휴가시간(4h/2h)만큼 당겨 퇴근
-  for (const idx of flexIdx) {
-    const dt = days[idx];
-    if ((dt.type === "half" || dt.type === "quarter") && dt.startTime && dt.endTime) {
-      const cut = LEAVE_HOURS[dt.type] * 60;
-      const end = Math.max(toMinutes(dt.startTime), toMinutes(dt.endTime) - cut);
-      dt.endTime = toTime(end);
-    }
   }
 
   return days;
@@ -380,6 +386,33 @@ export function leaveCreditMinutes(days: DayPlan[], policy: FlexTimePolicy): num
   return sum;
 }
 
+// ───────────────────────── 야근식대 ─────────────────────────
+
+/** 야근식대 판정 — none(해당 없음) / near(조금 더 있으면 가능) / eligible(청구 가능) */
+export type NightMealStatus = "none" | "near" | "eligible";
+
+/**
+ * 하루의 야근식대 판정. 기준은 체류시간(출근~퇴근, 휴게 차감 전)이다.
+ * 근무 블록이 있는 날(근무·반차·반반차)만 대상이며, 공휴일·연차·주말은 none.
+ */
+export function nightMealStatus(day: DayPlan, policy: FlexTimePolicy): NightMealStatus {
+  const hasBlock = day.type === "work" || day.type === "half" || day.type === "quarter";
+  if (!hasBlock || !day.startTime || !day.endTime) return "none";
+  const gross = toMinutes(day.endTime) - toMinutes(day.startTime);
+  if (gross >= policy.nightMeal.eligibleHours * 60) return "eligible";
+  if (gross >= policy.nightMeal.warnHours * 60) return "near";
+  return "none";
+}
+
+/** 계획표에서 야근식대를 청구할 수 있는 날의 수와 총 금액 */
+export function nightMealSummary(
+  days: DayPlan[],
+  policy: FlexTimePolicy,
+): { count: number; amount: number } {
+  const count = days.filter((day) => nightMealStatus(day, policy) === "eligible").length;
+  return { count, amount: count * policy.nightMeal.amount };
+}
+
 // ───────────────────────── 유틸 ─────────────────────────
 
 function isoDate(year: number, month1to12: number, day: number): string {
@@ -388,13 +421,23 @@ function isoDate(year: number, month1to12: number, day: number): string {
 
 /**
  * 그 날이 "매월 셋째 주 금요일"인지. (자율 휴무 선택 가능일)
- * 정책 정의: 월요일 기준으로 주차를 계산해 "세 번째 월요일이 있는 주의 금요일".
- * 셋째 월요일은 항상 그 달 15~21일이고, 같은 주 금요일은 +4일 → 19~25일에 떨어진다.
- * (예: 2026-07 셋째 월요일 20일 → 그 주 금요일 24일)
+ *
+ * 정책 정의: 주는 월~일이고, 그 달에 통째로 들어가는 첫 주(= 첫 월요일이 시작하는 주)를
+ * 첫째 주로 센다. 그로부터 2주 뒤가 셋째 주이고, 그 주의 금요일이 자율 휴무일이다.
+ * → 자율 휴무일 = (그 달 첫 월요일) + 18일
+ *
+ * 주의: 금요일을 순서대로 세는 "세 번째 금요일"과는 다르다.
+ * (예: 2026-10 첫 월요일 5일 → 셋째 주 19~25 → 23일. 금요일로는 4번째)
+ * (예: 2026-11 첫 월요일 2일 → 셋째 주 16~22 → 20일 / 2026-12 첫 월요일 7일 → 25일)
  */
-export function isThirdFriday(date: string): boolean {
+export function isThirdWeekFriday(date: string): boolean {
   const [y, m, d] = date.split("-").map(Number);
   if (!y || !m || !d) return false;
   if (new Date(y, m - 1, d).getDay() !== 5) return false; // 금요일?
-  return d >= 19 && d <= 25; // d-4(같은 주 월요일)가 셋째 월요일 범위(15~21)에 듦
+
+  // 그 달의 첫 월요일 (1일의 요일로 역산: 월=1 → 1일, 그 외는 다음 월요일)
+  const firstWeekday = new Date(y, m - 1, 1).getDay(); // 0=일 … 6=토
+  const firstMonday = firstWeekday === 1 ? 1 : firstWeekday === 0 ? 2 : 9 - firstWeekday;
+
+  return d === firstMonday + 18;
 }

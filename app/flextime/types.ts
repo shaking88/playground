@@ -30,10 +30,11 @@ export interface FlexTimePolicy {
   coreTime: Partial<Record<Weekday, TimeRange>>;
 
   /**
-   * 휴게시간 규칙 (블록 완성 즉시 차감, 상한 없음).
-   * intervalHours 짜리 근무 블록을 채울 때마다 deductMinutes 를 통째로 차감하고,
+   * 휴게시간 규칙 (블록을 넘겨서 일할 때 차감, 상한 없음).
+   * intervalHours 짜리 근무 블록을 넘겨서 일하면 deductMinutes 를 통째로 차감하고,
    * 다음 블록은 그 휴게가 끝난 뒤부터 다시 센다.
-   * 예) interval=4, deduct=30 → 체류 4h미만 0 / 4h~8h30m 30분 / ~13h 60분 / 그 이상 90분
+   * 경계는 배타적 — 블록을 딱 맞게 채우고 퇴근하면 차감 없음.
+   * 예) interval=4, deduct=30 → 체류 4h까지 0 / ~8h30m 30분 / ~13h 60분 / 그 이상 90분
    */
   breakRule: {
     intervalHours: number;
@@ -48,6 +49,20 @@ export interface FlexTimePolicy {
 
   /** 공휴일 1일당 월 목표에서 차감할 시간 (예: 8) */
   holidayDeductHours: number;
+
+  /**
+   * 야근식대 규칙 — 하루 체류시간(출근~퇴근, 휴게 차감 전)이 기준을 넘으면 청구 가능.
+   * warnHours 는 "조금만 더 있으면 받을 수 있는" 구간의 시작이다(알림용).
+   * 예) eligible=11.5, warn=11 → 체류 11h미만 none / 11h~11h30m미만 near / 11h30m이상 eligible
+   */
+  nightMeal: {
+    /** 청구 가능 기준 체류시간(시간) */
+    eligibleHours: number;
+    /** 아깝다고 알려줄 구간의 시작 체류시간(시간) */
+    warnHours: number;
+    /** 1건당 청구 금액(원) */
+    amount: number;
+  };
 }
 
 /** 휴가 단위 (기준 근무시간에서 차감) */

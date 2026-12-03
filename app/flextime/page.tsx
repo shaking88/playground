@@ -6,12 +6,15 @@ import type { DayPlan, LeaveKind, TimeString } from "./types";
 import {
   buildMonthlyPlan,
   formatDuration,
-  isThirdFriday,
+  isThirdWeekFriday,
   LEAVE_HOURS,
   leaveCreditMinutes,
   monthlyBaseHours,
   monthlyMaxHours,
   netForDay,
+  nightMealStatus,
+  nightMealSummary,
+  toMinutes,
   totalNetMinutes,
   validatePlan,
 } from "./lib/calc";
@@ -150,6 +153,7 @@ export default function FlexTimePage() {
   const actualMin = totalNetMinutes(days, companyPolicy);
   const overtimeMin = Math.max(0, actualMin - requiredMin);
   const met = actualMin >= requiredMin;
+  const nightMeal = nightMealSummary(days, companyPolicy); // 체류 11h30m 이상인 날 수 × 1만원
 
   const issues = useMemo(() => validatePlan(days, companyPolicy), [days]);
   const issueDates = useMemo(() => new Set(issues.map((i) => i.date)), [issues]);
@@ -403,7 +407,7 @@ export default function FlexTimePage() {
               day={selectedDay}
               holidayName={apiHolidays[selectedDay.date]}
               currentType={effectiveType(selectedDay.date)}
-              isThirdFri={isThirdFriday(selectedDay.date)}
+              isThirdWeekFri={isThirdWeekFriday(selectedDay.date)}
               onSelectType={(kind) => setType(selectedDay.date, kind)}
               onToggleOff={(off) => setType(selectedDay.date, off ? "off" : "work")}
               onChangeTime={(field, v) => setOverride(selectedDay.date, field, v)}
@@ -466,6 +470,12 @@ export default function FlexTimePage() {
                 value={formatDuration(overtimeMin)}
                 tone={overtimeMin > 0 ? "blue" : undefined}
               />
+              <Row
+                label="야근식대"
+                value={`${nightMeal.count}건`}
+                hint={nightMeal.count > 0 ? `${nightMeal.amount.toLocaleString()}원` : undefined}
+                tone={nightMeal.count > 0 ? "orange" : undefined}
+              />
             </dl>
           </div>
         </aside>
@@ -475,7 +485,8 @@ export default function FlexTimePage() {
         시간 색: <span className="font-medium text-emerald-600">초록=자동</span> ·{" "}
         <span className="font-medium text-amber-600">노랑=직접 수정</span> ·{" "}
         <span className="font-medium text-red-600">빨강=공휴일</span> ·{" "}
-        <span className="font-medium text-zinc-600">회색=실제 근무(지난 날·오늘)</span>. 연차/반차/반반차는 기준 근무시간에서 각각 8h/4h/2h 차감됩니다. 셋째 주 금요일은 출근/미출근(자율 휴무)을 선택할 수 있어요.
+        <span className="font-medium text-zinc-600">회색=실제 근무(지난 날·오늘)</span> ·{" "}
+        <span className="font-medium text-orange-600">🍚=체류 11h30m 이상 (야근식대 1만원)</span>. 연차/반차/반반차는 기준 근무시간에서 각각 8h/4h/2h 차감됩니다. 셋째 주 금요일은 출근/미출근(자율 휴무)을 선택할 수 있어요.
       </p>
 
       {/* 일괄 변경 패널 */}
@@ -602,6 +613,7 @@ function CalendarCell({
     workLike && day.startTime && day.endTime
       ? netForDay(day.startTime, day.endTime, companyPolicy)
       : 0;
+  const mealEligible = nightMealStatus(day, companyPolicy) === "eligible";
   // 지난 날/오늘 = 실제 근무(진한 회색 라벨), 반차/반반차 = 보라, 시간 수정 = 노랑, 자동 분배 = 초록
   const pill = past
     ? "bg-zinc-600 text-white"
@@ -633,7 +645,10 @@ function CalendarCell({
       }`}
     >
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-zinc-700">{Number(day.date.slice(8))}</span>
+        <span className="text-xs font-semibold text-zinc-700">
+          {Number(day.date.slice(8))}
+          {mealEligible && <span title="야근식대 청구 가능 (체류 11h30m 이상)"> 🍚</span>}
+        </span>
         {bulkMode && workLike ? (
           <span
             className={`flex h-3.5 w-3.5 items-center justify-center rounded border text-[9px] ${
@@ -679,7 +694,7 @@ function DayEditor({
   day,
   holidayName,
   currentType,
-  isThirdFri,
+  isThirdWeekFri,
   onSelectType,
   onToggleOff,
   onChangeTime,
@@ -687,7 +702,7 @@ function DayEditor({
   day: DayPlan;
   holidayName?: string;
   currentType: Manual;
-  isThirdFri: boolean;
+  isThirdWeekFri: boolean;
   onSelectType: (kind: Manual) => void;
   onToggleOff: (off: boolean) => void;
   onChangeTime: (field: "start" | "end", value: string) => void;
@@ -698,9 +713,15 @@ function DayEditor({
     workLike && day.startTime && day.endTime
       ? netForDay(day.startTime, day.endTime, companyPolicy)
       : 0;
+  const gross =
+    workLike && day.startTime && day.endTime
+      ? toMinutes(day.endTime) - toMinutes(day.startTime)
+      : 0;
+  const meal = nightMealStatus(day, companyPolicy);
+  const mealNeed = companyPolicy.nightMeal.eligibleHours * 60 - gross; // 기준까지 남은 체류(분)
   const core = workLike ? companyPolicy.coreTime[day.weekday] : undefined;
   // 셋째 주 금요일이면서 공휴일/휴가가 아닐 때만 자율 휴무(출근/미출근) 선택 노출
-  const showOffToggle = isThirdFri && (currentType === "work" || currentType === "off");
+  const showOffToggle = isThirdWeekFri && (currentType === "work" || currentType === "off");
 
   return (
     <div className="mt-4 rounded-xl border border-zinc-200 bg-white p-5">
@@ -766,6 +787,29 @@ function DayEditor({
         </div>
       )}
 
+      {/* 야근식대 알림 — 체류 11h 넘으면 안내, 11h30m 넘으면 청구 가능 */}
+      {meal !== "none" && (
+        <div
+          className={`mt-4 flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm ${
+            meal === "eligible"
+              ? "bg-orange-50 text-orange-800"
+              : "bg-zinc-50 text-zinc-600"
+          }`}
+        >
+          <span className="text-base">🍚</span>
+          {meal === "eligible" ? (
+            <span className="font-semibold">
+              야근식대 {companyPolicy.nightMeal.amount.toLocaleString()}원 청구 가능
+            </span>
+          ) : (
+            <span className="font-semibold">{formatDuration(mealNeed)}만 더 있으면 야근식대</span>
+          )}
+          <span className="text-xs opacity-70">
+            체류 {formatDuration(gross)} · 기준 {formatDuration(companyPolicy.nightMeal.eligibleHours * 60)}
+          </span>
+        </div>
+      )}
+
       {/* 본문: 출근 · 퇴근 · 실근무 */}
       {workLike ? (
         <div className="mt-4 flex flex-wrap items-end gap-6">
@@ -800,6 +844,12 @@ function DayEditor({
               )}
             </span>
           </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-zinc-500">체류</span>
+            <span className="py-2 text-base font-semibold text-zinc-600">
+              {formatDuration(gross)}
+            </span>
+          </div>
         </div>
       ) : (
         <p className="mt-4 text-sm text-zinc-500">
@@ -824,14 +874,14 @@ function Row({
   value: string;
   hint?: string;
   strong?: boolean;
-  tone?: "blue";
+  tone?: "blue" | "orange";
 }) {
   return (
     <div className="flex items-baseline justify-between">
       <dt className="text-zinc-500">{label}</dt>
       <dd
         className={`tabular-nums ${strong ? "text-base font-bold" : "font-semibold"} ${
-          tone === "blue" ? "text-blue-600" : "text-zinc-800"
+          tone === "blue" ? "text-blue-600" : tone === "orange" ? "text-orange-600" : "text-zinc-800"
         }`}
       >
         {value}
