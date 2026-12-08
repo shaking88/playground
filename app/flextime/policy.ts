@@ -32,6 +32,11 @@ export const companyPolicy: FlexTimePolicy = {
   // 공휴일 1일당 -8시간
   holidayDeductHours: 8,
 
-  // 야근식대: 체류 11시간 30분 이상이면 1만원 청구 가능 (11시간부터 미리 알려준다)
-  nightMeal: { eligibleHours: 11.5, warnHours: 11, amount: 10000 },
+  // 야근식대: 하루 근무시간(실근무 + 휴가 인정시간)이 10시간 30분 이상이면 1만원 청구 가능
+  // (10시간부터 미리 알려준다). 휴가 없는 날이면 체류 11시간 30분 = 실근무 10시간 30분.
+  nightMeal: { eligibleHours: 10.5, warnHours: 10, amount: 10000 },
+
+  // 야근 택시비: 23시 이후 퇴근 + 근무인정시간 8시간 이상이면 최대 7만원 한도 내 실비 지원
+  // (부서별 예산 내 사용)
+  nightTaxi: { afterTime: "23:00", minWorkHours: 8, maxAmount: 70000 },
 };

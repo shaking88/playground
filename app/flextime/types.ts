@@ -51,17 +51,32 @@ export interface FlexTimePolicy {
   holidayDeductHours: number;
 
   /**
-   * 야근식대 규칙 — 하루 체류시간(출근~퇴근, 휴게 차감 전)이 기준을 넘으면 청구 가능.
+   * 야근식대 규칙 — 하루 근무시간이 기준을 넘으면 청구 가능.
+   * 근무시간 = 실근무(휴게 차감 후) + 휴가 인정시간(연차 8h/반차 4h/반반차 2h).
    * warnHours 는 "조금만 더 있으면 받을 수 있는" 구간의 시작이다(알림용).
-   * 예) eligible=11.5, warn=11 → 체류 11h미만 none / 11h~11h30m미만 near / 11h30m이상 eligible
+   * 예) eligible=10.5, warn=10 → 근무 10h미만 none / 10h~10h30m미만 near / 10h30m이상 eligible
    */
   nightMeal: {
-    /** 청구 가능 기준 체류시간(시간) */
+    /** 청구 가능 기준 근무시간(시간) */
     eligibleHours: number;
-    /** 아깝다고 알려줄 구간의 시작 체류시간(시간) */
+    /** 아깝다고 알려줄 구간의 시작 근무시간(시간) */
     warnHours: number;
     /** 1건당 청구 금액(원) */
     amount: number;
+  };
+
+  /**
+   * 야근 택시비 규칙 — 늦게 퇴근하면서 그날 근무시간도 채웠을 때 실비 지원.
+   * 근무시간 기준은 야근식대와 같다(실근무 + 휴가 인정시간).
+   * 예) after="23:00", minWorkHours=8 → 23:00 이후 퇴근 + 근무 8h 이상이면 대상
+   */
+  nightTaxi: {
+    /** 이 시각 이후(정각 포함) 퇴근해야 대상 */
+    afterTime: TimeString;
+    /** 대상이 되는 최소 근무시간(시간) */
+    minWorkHours: number;
+    /** 1건당 지원 한도(원). 실비 지원이므로 실제 금액은 영수증에 따른다 */
+    maxAmount: number;
   };
 }
 

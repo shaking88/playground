@@ -386,22 +386,57 @@ export function leaveCreditMinutes(days: DayPlan[], policy: FlexTimePolicy): num
   return sum;
 }
 
-// ───────────────────────── 야근식대 ─────────────────────────
+// ───────────────────── 야근식대 · 야근 택시비 ─────────────────────
+
+/** 휴가(연차/반차/반반차)로 인정되는 명목 근무시간(분). 휴가가 아니면 0 */
+function leaveMinutes(type: DayPlan["type"]): number {
+  return type === "annual" || type === "half" || type === "quarter" ? LEAVE_HOURS[type] * 60 : 0;
+}
+
+/** 그 날에 출퇴근을 찍는 근무 블록이 있는지 (근무·반차·반반차) */
+function hasWorkBlock(day: DayPlan): boolean {
+  return day.type === "work" || day.type === "half" || day.type === "quarter";
+}
 
 /** 야근식대 판정 — none(해당 없음) / near(조금 더 있으면 가능) / eligible(청구 가능) */
 export type NightMealStatus = "none" | "near" | "eligible";
 
 /**
- * 하루의 야근식대 판정. 기준은 체류시간(출근~퇴근, 휴게 차감 전)이다.
- * 근무 블록이 있는 날(근무·반차·반반차)만 대상이며, 공휴일·연차·주말은 none.
+ * 하루치 근무인정시간(분) = 실근무(휴게 차감 후) + 휴가 명목시간.
+ * 휴가도 근무시간으로 인정되므로 연차 8h / 반차 4h / 반반차 2h 를 그대로 더한다.
+ * 근무 블록이 없는 날(공휴일·주말·미출근)은 0.
+ * 야근식대와 야근 택시비 판정이 이 값을 함께 쓴다.
+ * 예) 반차 + 08:30~15:30 체류 → 실근무 6h30m + 휴가 4h = 10h30m
+ */
+export function workCreditMinutes(day: DayPlan, policy: FlexTimePolicy): number {
+  const worked =
+    hasWorkBlock(day) && day.startTime && day.endTime
+      ? netForDay(day.startTime, day.endTime, policy)
+      : 0;
+  return worked + leaveMinutes(day.type);
+}
+
+/**
+ * 하루의 야근식대 판정. 기준은 근무인정시간(workCreditMinutes)이다.
+ * 휴가 날도 대상이며(휴가시간이 합산된다), 공휴일·주말·미출근은 근무시간이 0이라 none.
  */
 export function nightMealStatus(day: DayPlan, policy: FlexTimePolicy): NightMealStatus {
-  const hasBlock = day.type === "work" || day.type === "half" || day.type === "quarter";
-  if (!hasBlock || !day.startTime || !day.endTime) return "none";
-  const gross = toMinutes(day.endTime) - toMinutes(day.startTime);
-  if (gross >= policy.nightMeal.eligibleHours * 60) return "eligible";
-  if (gross >= policy.nightMeal.warnHours * 60) return "near";
+  const base = workCreditMinutes(day, policy);
+  if (base >= policy.nightMeal.eligibleHours * 60) return "eligible";
+  if (base >= policy.nightMeal.warnHours * 60) return "near";
   return "none";
+}
+
+/**
+ * 야근식대 기준을 채우려면 앞으로 얼마나 더 있어야 하는지(체류 분). 이미 채웠으면 0.
+ * 휴가시간은 이미 인정된 몫이므로 기준에서 빼고, 남은 실근무를 체류로 환산해 비교한다.
+ */
+export function nightMealGrossNeed(day: DayPlan, policy: FlexTimePolicy): number {
+  if (!hasWorkBlock(day) || !day.startTime || !day.endTime) return 0;
+  const needNet = policy.nightMeal.eligibleHours * 60 - leaveMinutes(day.type);
+  const needGross = grossFromNet(needNet, policy);
+  const gross = toMinutes(day.endTime) - toMinutes(day.startTime);
+  return Math.max(0, needGross - gross);
 }
 
 /** 계획표에서 야근식대를 청구할 수 있는 날의 수와 총 금액 */
@@ -411,6 +446,27 @@ export function nightMealSummary(
 ): { count: number; amount: number } {
   const count = days.filter((day) => nightMealStatus(day, policy) === "eligible").length;
   return { count, amount: count * policy.nightMeal.amount };
+}
+
+/**
+ * 야근 택시비 지원 대상인지. 두 조건을 모두 만족해야 한다.
+ *  - policy.nightTaxi.afterTime 이후(정각 포함) 퇴근
+ *  - 그날 근무인정시간(실근무 + 휴가)이 minWorkHours 이상
+ * 실비 지원이라 금액은 한도(maxAmount)일 뿐 확정 금액이 아니다.
+ */
+export function nightTaxiEligible(day: DayPlan, policy: FlexTimePolicy): boolean {
+  if (!hasWorkBlock(day) || !day.startTime || !day.endTime) return false;
+  if (toMinutes(day.endTime) < toMinutes(policy.nightTaxi.afterTime)) return false;
+  return workCreditMinutes(day, policy) >= policy.nightTaxi.minWorkHours * 60;
+}
+
+/** 계획표에서 야근 택시비를 지원받을 수 있는 날의 수와 한도 합계 */
+export function nightTaxiSummary(
+  days: DayPlan[],
+  policy: FlexTimePolicy,
+): { count: number; maxAmount: number } {
+  const count = days.filter((day) => nightTaxiEligible(day, policy)).length;
+  return { count, maxAmount: count * policy.nightTaxi.maxAmount };
 }
 
 // ───────────────────────── 유틸 ─────────────────────────

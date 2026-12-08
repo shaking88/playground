@@ -12,8 +12,12 @@ import {
   monthlyBaseHours,
   monthlyMaxHours,
   netForDay,
+  workCreditMinutes,
+  nightMealGrossNeed,
   nightMealStatus,
   nightMealSummary,
+  nightTaxiEligible,
+  nightTaxiSummary,
   toMinutes,
   totalNetMinutes,
   validatePlan,
@@ -153,7 +157,8 @@ export default function FlexTimePage() {
   const actualMin = totalNetMinutes(days, companyPolicy);
   const overtimeMin = Math.max(0, actualMin - requiredMin);
   const met = actualMin >= requiredMin;
-  const nightMeal = nightMealSummary(days, companyPolicy); // 체류 11h30m 이상인 날 수 × 1만원
+  const nightMeal = nightMealSummary(days, companyPolicy); // 근무(실근무+휴가) 10h30m 이상인 날 수 × 1만원
+  const nightTaxi = nightTaxiSummary(days, companyPolicy); // 23시 이후 퇴근 + 근무 8h 이상인 날 수
 
   const issues = useMemo(() => validatePlan(days, companyPolicy), [days]);
   const issueDates = useMemo(() => new Set(issues.map((i) => i.date)), [issues]);
@@ -476,6 +481,16 @@ export default function FlexTimePage() {
                 hint={nightMeal.count > 0 ? `${nightMeal.amount.toLocaleString()}원` : undefined}
                 tone={nightMeal.count > 0 ? "orange" : undefined}
               />
+              <Row
+                label="야근 택시비"
+                value={`${nightTaxi.count}건`}
+                hint={
+                  nightTaxi.count > 0
+                    ? `최대 ${nightTaxi.maxAmount.toLocaleString()}원 (실비)`
+                    : undefined
+                }
+                tone={nightTaxi.count > 0 ? "blue" : undefined}
+              />
             </dl>
           </div>
         </aside>
@@ -486,7 +501,8 @@ export default function FlexTimePage() {
         <span className="font-medium text-amber-600">노랑=직접 수정</span> ·{" "}
         <span className="font-medium text-red-600">빨강=공휴일</span> ·{" "}
         <span className="font-medium text-zinc-600">회색=실제 근무(지난 날·오늘)</span> ·{" "}
-        <span className="font-medium text-orange-600">🍚=체류 11h30m 이상 (야근식대 1만원)</span>. 연차/반차/반반차는 기준 근무시간에서 각각 8h/4h/2h 차감됩니다. 셋째 주 금요일은 출근/미출근(자율 휴무)을 선택할 수 있어요.
+        <span className="font-medium text-orange-600">🍚=근무 10h30m 이상 (야근식대 1만원)</span> ·{" "}
+        <span className="font-medium text-blue-600">🚕=23시 이후 퇴근 + 근무 8h 이상 (야근 택시비 최대 7만원 실비)</span>. 야근식대 판정 근무시간에는 휴가 인정시간(연차 8h/반차 4h/반반차 2h)이 더해집니다. 연차/반차/반반차는 기준 근무시간에서 각각 8h/4h/2h 차감됩니다. 셋째 주 금요일은 출근/미출근(자율 휴무)을 선택할 수 있어요.
       </p>
 
       {/* 일괄 변경 패널 */}
@@ -614,6 +630,7 @@ function CalendarCell({
       ? netForDay(day.startTime, day.endTime, companyPolicy)
       : 0;
   const mealEligible = nightMealStatus(day, companyPolicy) === "eligible";
+  const taxiEligible = nightTaxiEligible(day, companyPolicy);
   // 지난 날/오늘 = 실제 근무(진한 회색 라벨), 반차/반반차 = 보라, 시간 수정 = 노랑, 자동 분배 = 초록
   const pill = past
     ? "bg-zinc-600 text-white"
@@ -647,7 +664,10 @@ function CalendarCell({
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-zinc-700">
           {Number(day.date.slice(8))}
-          {mealEligible && <span title="야근식대 청구 가능 (체류 11h30m 이상)"> 🍚</span>}
+          {mealEligible && <span title="야근식대 청구 가능 (실근무+휴가 10h30m 이상)"> 🍚</span>}
+          {taxiEligible && (
+            <span title="야근 택시비 지원 대상 (23시 이후 퇴근 · 근무 8h 이상)"> 🚕</span>
+          )}
         </span>
         {bulkMode && workLike ? (
           <span
@@ -718,7 +738,9 @@ function DayEditor({
       ? toMinutes(day.endTime) - toMinutes(day.startTime)
       : 0;
   const meal = nightMealStatus(day, companyPolicy);
-  const mealNeed = companyPolicy.nightMeal.eligibleHours * 60 - gross; // 기준까지 남은 체류(분)
+  const taxiEligible = nightTaxiEligible(day, companyPolicy);
+  const mealBase = workCreditMinutes(day, companyPolicy); // 실근무 + 휴가 인정시간
+  const mealNeed = nightMealGrossNeed(day, companyPolicy); // 기준까지 더 있어야 하는 체류(분)
   const core = workLike ? companyPolicy.coreTime[day.weekday] : undefined;
   // 셋째 주 금요일이면서 공휴일/휴가가 아닐 때만 자율 휴무(출근/미출근) 선택 노출
   const showOffToggle = isThirdWeekFri && (currentType === "work" || currentType === "off");
@@ -787,7 +809,7 @@ function DayEditor({
         </div>
       )}
 
-      {/* 야근식대 알림 — 체류 11h 넘으면 안내, 11h30m 넘으면 청구 가능 */}
+      {/* 야근식대 알림 — 근무(실근무+휴가) 10h 넘으면 안내, 10h30m 넘으면 청구 가능 */}
       {meal !== "none" && (
         <div
           className={`mt-4 flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm ${
@@ -805,7 +827,23 @@ function DayEditor({
             <span className="font-semibold">{formatDuration(mealNeed)}만 더 있으면 야근식대</span>
           )}
           <span className="text-xs opacity-70">
-            체류 {formatDuration(gross)} · 기준 {formatDuration(companyPolicy.nightMeal.eligibleHours * 60)}
+            근무 {formatDuration(mealBase)}
+            {leaveKind && ` (실근무 ${formatDuration(net)} + 휴가 ${formatDuration(mealBase - net)})`} · 기준{" "}
+            {formatDuration(companyPolicy.nightMeal.eligibleHours * 60)}
+          </span>
+        </div>
+      )}
+
+      {/* 야근 택시비 — 23시 이후 퇴근 + 근무인정시간 8h 이상 */}
+      {taxiEligible && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+          <span className="text-base">🚕</span>
+          <span className="font-semibold">
+            야근 택시비 최대 {companyPolicy.nightTaxi.maxAmount.toLocaleString()}원 한도 내 실비 지원
+          </span>
+          <span className="text-xs opacity-70">
+            {companyPolicy.nightTaxi.afterTime} 이후 퇴근 · 근무 {formatDuration(mealBase)} (기준{" "}
+            {formatDuration(companyPolicy.nightTaxi.minWorkHours * 60)} 이상) · 부서 예산 내 사용
           </span>
         </div>
       )}
