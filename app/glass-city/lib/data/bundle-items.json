@@ -1,11 +1,17 @@
 {
   "source": [
-    "/assets/index-_QhpD5oO.js",
-    "/assets/travel-nS7tZk05.js",
-    "/assets/panels-BCTIlFOC.js"
+    "/assets/index-4XN3SXTh.js",
+    "/assets/welcome-preview-D6VkfbTu.js",
+    "/assets/avatar-C6AhFxMa.js",
+    "/assets/people-BzIQN0UH.js",
+    "/assets/travel-CIyAaI_I.js",
+    "/assets/main-DpVlq9fc.js",
+    "/assets/container-panel-BrQLZEFJ.js",
+    "/assets/scene-objects-DBGsBwi1.js",
+    "/assets/welcome-map-BvE52_EM.js"
   ],
-  "fetchedAt": "2026-11-24T05:48:31.235Z",
-  "count": 690,
+  "fetchedAt": "2026-12-15T00:06:16.967Z",
+  "count": 692,
   "items": [
     {
       "style": 1,
@@ -3214,6 +3220,13 @@
       "portrait": "/assets/attachment/item-156-20036/portrait.png"
     },
     {
+      "style": 200280,
+      "name": "하트 풍선",
+      "classNumber": 902,
+      "kind": "accessory",
+      "portrait": "/assets/editor-native/2b/2b96304e21a65759224e52825000190ed49161651efd07f7ad5ae80afe82a768.png"
+    },
+    {
       "style": 300220,
       "name": "일본판 소년 47",
       "classNumber": 8,
@@ -3429,6 +3442,13 @@
       "classNumber": 8,
       "kind": "head",
       "portrait": "/assets/appearance-jp/head-300509/portrait.png"
+    },
+    {
+      "style": 300732,
+      "name": "둥근 풍선",
+      "classNumber": 902,
+      "kind": "accessory",
+      "portrait": "/assets/editor-native/db/db9066622bfbf0c54427b399381ac59e870115c1685f14485a8253c3e3fff63b.png"
     },
     {
       "style": 300803,
@@ -4800,7 +4820,7 @@
       "name": "동물 · 수달 체형",
       "classNumber": 3,
       "kind": "body",
-      "portrait": "/assets/city-appearances/v7/body-500003-portrait.png"
+      "portrait": "/assets/city-appearances/v9/body-500003-portrait.png"
     },
     {
       "style": 500004,
@@ -4814,7 +4834,7 @@
       "name": "수달 머리",
       "classNumber": 8,
       "kind": "head",
-      "portrait": "/assets/city-appearances/v7/head-500101-portrait.png"
+      "portrait": "/assets/city-appearances/v9/head-500101-portrait.png"
     },
     {
       "style": 500102,

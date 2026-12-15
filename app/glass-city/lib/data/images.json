@@ -1,10 +1,16 @@
 {
   "source": [
-    "/assets/index-_QhpD5oO.js",
-    "/assets/travel-nS7tZk05.js",
-    "/assets/panels-BCTIlFOC.js"
+    "/assets/index-4XN3SXTh.js",
+    "/assets/welcome-preview-D6VkfbTu.js",
+    "/assets/avatar-C6AhFxMa.js",
+    "/assets/people-BzIQN0UH.js",
+    "/assets/travel-CIyAaI_I.js",
+    "/assets/main-DpVlq9fc.js",
+    "/assets/container-panel-BrQLZEFJ.js",
+    "/assets/scene-objects-DBGsBwi1.js",
+    "/assets/welcome-map-BvE52_EM.js"
   ],
-  "fetchedAt": "2026-11-24T05:48:31.235Z",
+  "fetchedAt": "2026-12-15T00:06:16.967Z",
   "byClassStyle": {
     "3:1": "/assets/colors/a557a07946d6db3d54a678f886a6e3c1128e19918ef745163b61138e4f4a4ac1.png",
     "3:7": "/assets/colors/a557a07946d6db3d54a678f886a6e3c1128e19918ef745163b61138e4f4a4ac1.png",
@@ -691,6 +697,8 @@
     "116:401137": "/assets/appearance-2002-patch/item-116-401137/portrait.png",
     "116:401168": "/assets/appearance-2002-patch/item-116-401168/portrait.png",
     "902:401035": "/assets/editor-native/ed/ede512e64f317bc9a7737070b1278a059940612fda01d0c775be7a4fac9dbe12.png",
+    "902:200280": "/assets/editor-native/2b/2b96304e21a65759224e52825000190ed49161651efd07f7ad5ae80afe82a768.png",
+    "902:300732": "/assets/editor-native/db/db9066622bfbf0c54427b399381ac59e870115c1685f14485a8253c3e3fff63b.png",
     "900:1": "/assets/furniture/1d25641804cc06038dffef1c83c9dde4dc9f8c28c51718ad98922298a48dd3cf.png",
     "900:2": "/assets/furniture/1603d8e960c29e0aca2b5efe484ab6e3fb1a10cf17a705c182fa9388eb626e04.png",
     "900:3": "/assets/furniture/2da009c804c5f2ea2270afa36a4d1a2ae96bd55d2d12a550e7ea29edccb92b33.png",
@@ -1224,9 +1232,9 @@
     "401170": "/assets/appearance-2002-patch/head-401170/portrait.png",
     "500001": "/assets/city-appearances/v7/body-500001-portrait.png",
     "500002": "/assets/city-appearances/v7/body-500002-portrait.png",
-    "500003": "/assets/city-appearances/v7/body-500003-portrait.png",
+    "500003": "/assets/city-appearances/v9/body-500003-portrait.png",
     "500004": "/assets/city-appearances/v7/body-500004-portrait.png",
-    "500101": "/assets/city-appearances/v7/head-500101-portrait.png",
+    "500101": "/assets/city-appearances/v9/head-500101-portrait.png",
     "500102": "/assets/city-appearances/v8/head-500102-portrait.png",
     "500103": "/assets/city-appearances/v7/head-500103-portrait.png",
     "500104": "/assets/city-appearances/v7/head-500104-portrait.png"
