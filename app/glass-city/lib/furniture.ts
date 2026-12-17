@@ -133,6 +133,8 @@ interface Part {
   x: number;
   y: number;
   flags: number;
+  /** 자식이 붙는 자리(frame 이 SLOT_FRAME 일 때만). 방에서는 쓰지 않는다. */
+  slot?: number;
 }
 interface Pose {
   w: number;
@@ -146,9 +148,62 @@ interface Rig {
   poses: Pose[];
   states: { name: string; poses: number[] }[];
   atlas?: string;
+  /** 내보낼 때 쓴 좌표계 설명. 소품 리그에만 있고, 있으면 아래쪽 기준이다. */
+  coordinateSystem?: string;
 }
 
 const FLIP_FLAG = 16; // flags 비트: 좌우 반전
+const SLOT_FRAME = 65535; // frame 이 이 값이면 그림이 아니라 자식이 붙는 빈 자리
+
+/** 한 파트를 스프라이트 캔버스 어디에 찍을지. */
+export interface PartPlacement {
+  celIndex: number;
+  dx: number;
+  dy: number;
+  flip: boolean;
+}
+
+/**
+ * 포즈의 파트들을 그릴 자리로 바꾼다. 캔버스를 안 만지는 순수 계산이다.
+ *
+ * 리그의 파트 좌표는 **아래쪽 기준**이다 (소품 리그에는 아예
+ * `coordinateSystem: "part x/y bottom-origin; …"` 이라고 적혀 있다).
+ * 식은 `lib/avatar.ts` 의 `drawRig` 와 같다 — 앵커를 (anchorX, anchorY) 에 두고 보면
+ * sx = part.x, sy = pose.h − part.y 이고, 칸은 그 바닥선에서 위로 올라가므로
+ * dy 는 sy − cel.h 다.
+ *
+ * 가구 리그는 파트가 하나뿐이고 그 칸이 포즈 전체를 채워서(cel.h === pose.h)
+ * 이 식을 써도 결과가 dy = 0 으로 같다. 그래서 리그 종류를 가리지 않는다.
+ */
+export function partPlacements(rig: Rig, facing: number): PartPlacement[] {
+  const pose = poseFor(rig, facing);
+  if (!pose) return [];
+  const out: PartPlacement[] = [];
+
+  for (const part of pose.parts) {
+    if (part.frame === SLOT_FRAME) continue; // 자식이 붙는 빈 자리 — 그릴 그림이 없다
+    const cel = rig.cels[part.frame];
+    if (!cel) continue;
+    out.push({
+      celIndex: part.frame,
+      dx: part.x,
+      dy: pose.h - part.y - cel.h,
+      flip: (part.flags & FLIP_FLAG) !== 0,
+    });
+  }
+  return out;
+}
+
+/**
+ * 방 좌표가 놓일 점 — 늘 바닥 중앙이다.
+ *
+ * 리그가 들고 있는 앵커는 쓰임새가 제각각이다. 가구 리그는 마침 바닥 중앙이지만,
+ * 소품 리그는 손에 쥐는 점(6,11)이고 몸 리그는 왼쪽 아래(0,76)다. 방에 놓을 때는
+ * 전부 바닥에 세워야 하므로 리그 앵커 대신 바닥 중앙을 쓴다.
+ */
+export function anchorFor(pose: Pose): { anchorX: number; anchorY: number } {
+  return { anchorX: pose.w / 2, anchorY: pose.h };
+}
 
 const rigCache = new Map<string, Promise<Rig>>();
 const spriteCache = new Map<string, { canvas: HTMLCanvasElement; box: SpriteBox }>();
@@ -241,24 +296,23 @@ export async function loadSprite(
   const cx = canvas.getContext("2d")!;
   cx.imageSmoothingEnabled = false;
 
-  for (const part of pose.parts) {
-    const cel = rig.cels[part.frame];
-    if (!cel) continue;
-    const flip = (part.flags & FLIP_FLAG) !== 0;
+  for (const { celIndex, dx, dy, flip } of partPlacements(rig, facing)) {
+    const cel = rig.cels[celIndex];
     cx.save();
     if (flip) {
-      cx.translate(part.x + cel.w, part.y);
+      cx.translate(dx + cel.w, dy);
       cx.scale(-1, 1);
       cx.drawImage(painted, cel.x, cel.y, cel.w, cel.h, 0, 0, cel.w, cel.h);
     } else {
-      cx.drawImage(painted, cel.x, cel.y, cel.w, cel.h, part.x, part.y, cel.w, cel.h);
+      cx.drawImage(painted, cel.x, cel.y, cel.w, cel.h, dx, dy, cel.w, cel.h);
     }
     cx.restore();
   }
 
+  const { anchorX, anchorY } = anchorFor(pose);
   const made = {
     canvas,
-    box: { w: pose.w, h: pose.h, anchorX: Math.round(pose.anchorX), anchorY: pose.anchorY },
+    box: { w: pose.w, h: pose.h, anchorX: Math.round(anchorX), anchorY },
   };
   spriteCache.set(key, made);
   return made;
