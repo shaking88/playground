@@ -535,6 +535,12 @@
   stroke-width: 2;
   stroke-dasharray: 3 3;
 }
+.lineMajor {
+  stroke: #e2762f;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .lineDoor {
   stroke: var(--warn);
   stroke-width: 2;
@@ -577,6 +583,14 @@
 .nodeEvidence {
   border-style: dashed;
   opacity: 0.72;
+}
+
+.nodeIndoor {
+  padding: 2px 6px;
+  border-style: dotted;
+  background: var(--surface-1, #1a2133);
+  font-size: 11px;
+  opacity: 0.9;
 }
 
 .nodeMatch {

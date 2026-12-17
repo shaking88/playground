@@ -6,6 +6,7 @@
 //   regions.json  지역과 출구, 시설 (공개 API)
 //   images.json   아이템 썸네일 주소 (클라이언트 번들에서 추출)
 //   vendors.json  백화점 카탈로그에 없는 판매처의 품목 (번들에서 추출)
+//   map-layout.json  공식 "리전 지도"의 격자 좌표 (번들에서 추출)
 //
 // 아이템 카탈로그(products.json)는 로그인이 필요해서 여기서 못 받는다.
 // 받는 법은 README.md 참고.
@@ -364,6 +365,55 @@ function extractVendors(bundle, facilityNames) {
   return { vendors, rejected: [...rejected] };
 }
 
+/**
+ * 공식 "리전 지도"(#map)의 배치.
+ *
+ * 좌표는 계산된 게 아니라 번들에 손으로 박혀 있다. 지역마다 `[id, column, row, major]`
+ * 꼴의 격자 좌표가 있고(네 번째가 true 면 큰길), 길이 꺾이는 구간은 따로
+ * `[a, b, [[column, row], …]]` 로 중간점을 준다.
+ *
+ * 바깥 거리만 좌표가 있다(실내는 공식 지도가 안 그린다). 못 받은 지역은 우리가
+ * 이어진 바깥 노드 옆에 붙이므로 여기서는 있는 것만 가져온다.
+ */
+function extractMapLayout(bundle, knownIds) {
+  // 최소화된 자바스크립트는 0.5 를 .5 로 쓴다. JSON 으로 읽으려면 0 을 붙여야 한다.
+  const fixNumbers = (text) => text.replace(/(^|[[,])(-?)\.(\d)/g, '$1$20.$3');
+  const toJson = (text) =>
+    JSON.parse(fixNumbers(text.replace(/`/g, '"').replace(/!0/g, 'true').replace(/!1/g, 'false')));
+
+  /** start 의 '[' 와 짝이 맞는 ']' 까지 잘라낸다. */
+  const balanced = (text, start) => {
+    let depth = 0;
+    for (let i = start; i < text.length; i += 1) {
+      if (text[i] === '[') depth += 1;
+      else if (text[i] === ']' && (depth -= 1) === 0) return text.slice(start, i + 1);
+    }
+    return null;
+  };
+
+  const nodes = [];
+  const seen = new Set();
+  for (const m of bundle.matchAll(/\[`([^`]+)`,(-?[\d.]+),(-?[\d.]+)(,!0)?\]/g)) {
+    const [, id, column, row, major] = m;
+    if (!knownIds.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    nodes.push({ id, column: Number(column), row: Number(row), major: major !== undefined });
+  }
+  if (nodes.length < 40) throw new Error('지도 배치를 못 찾음 — 번들 구조가 바뀌었을 수 있다.');
+
+  const bendStart = bundle.search(/\[\[`[^`]+`,`[^`]+`,\[\[/);
+  const bends =
+    bendStart === -1
+      ? []
+      : toJson(balanced(bundle, bendStart))
+          .filter(([a, b]) => knownIds.has(a) && knownIds.has(b))
+          .map(([a, b, points]) => ({ a, b, points: points.map(([column, row]) => ({ column, row })) }));
+
+  const columns = Math.max(...nodes.map((n) => n.column)) + 1;
+  const rows = Math.max(...nodes.map((n) => n.row)) + 1;
+  return { grid: { columns, rows }, nodes, bends };
+}
+
 /* ---------------------------------------------------------------- 실행 */
 
 await mkdir(OUT_DIR, { recursive: true });
@@ -426,6 +476,16 @@ await writeFile(
   'utf8',
 );
 console.log('방 벽지·바닥·문 정의 저장');
+
+const mapLayout = extractMapLayout(text, new Set(regions.regions.map((r) => r.id)));
+await writeFile(
+  join(OUT_DIR, 'map-layout.json'),
+  JSON.stringify({ source, fetchedAt, ...mapLayout }, null, 2) + '\n',
+  'utf8',
+);
+console.log(
+  `공식 지도 배치 ${mapLayout.nodes.length}곳(큰길 ${mapLayout.nodes.filter((n) => n.major).length}) · 꺾임 ${mapLayout.bends.length}개 → lib/data/map-layout.json`,
+);
 
 const facilityNames = new Set(regions.regions.flatMap((r) => r.facilities.map((f) => f.name)));
 const { vendors, rejected } = extractVendors(text, facilityNames);

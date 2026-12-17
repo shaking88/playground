@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./glass-city.module.css";
-import { layoutRegions, NODE_H, NODE_W } from "./lib/map-layout";
+import { layoutRegions, NODE_H, NODE_W, ROAD_BENDS, shortLabel } from "./lib/map-layout";
 import {
   REGIONS,
   VENDOR_SKUS,
@@ -17,6 +17,10 @@ import { DIR_ARROW, SELECTABLE_REGIONS, findPath } from "./lib/pathfind";
 import type { PlacedRegion } from "./lib/types";
 
 const PADDING = 60;
+
+/** 실내 상자는 바깥 노드보다 작게 그린다. 배치 계산은 큰 상자 기준이라 겹치지 않는다. */
+const INDOOR_W = 94;
+const INDOOR_H = 38;
 
 /** 게임에서 누르는 방향키와 출구 방향을 맞춰 놓은 표. */
 const ARROW: Record<string, { glyph: string; tick: string; label: string }> = {
@@ -56,11 +60,22 @@ function edgeToward(a: Point, b: Point): Point {
   return { cx: a.cx + dx * (t + gap), cy: a.cy + dy * (t + gap) };
 }
 
+/** 꺾임 중간점을 선 끝점과 같은 모양으로 맞춘다. */
+function toPoint(pt: { x: number; y: number }): Point {
+  return { cx: pt.x, cy: pt.y };
+}
+
+/** 점 사이 거리 — 꺾임 경로를 어느 끝에서 시작할지 고를 때 쓴다. */
+function near(a: Point, pt: { x: number; y: number }): number {
+  return Math.hypot(a.cx - pt.x, a.cy - pt.y);
+}
+
 /** 화살촉 색깔별로 하나씩 둔다. SVG 마커는 선 색을 물려받지 않는다. */
 const MARKERS = [
   ["mk-plain", "#4a5170"],
   ["mk-skew", "#7a5a3a"],
   ["mk-door", "#d08c3c"],
+  ["mk-major", "#e2762f"],
   ["mk-active", "#f0b429"],
 ] as const;
 
@@ -94,6 +109,13 @@ export default function CityMap({ selectedId, onSelect }: Props) {
     () => new Map(layout.placed.map((p) => [p.region.id, p])),
     [layout],
   );
+
+  // 공식 지도에서 길이 꺾이는 구간. 두 지역 사이를 직선 대신 이 점들을 거쳐 잇는다.
+  const bendByPair = useMemo(() => {
+    const map = new Map<string, { x: number; y: number }[]>();
+    for (const bend of ROAD_BENDS) map.set([bend.a, bend.b].sort().join("|"), bend.points);
+    return map;
+  }, []);
 
   /**
    * 그릴 길 목록.
@@ -138,6 +160,17 @@ export default function CityMap({ selectedId, onSelect }: Props) {
             ? Math.sign(b.cx - a.cx) !== step[0]
             : Math.sign(b.cy - a.cy) !== step[1]);
 
+        // 공식 지도가 큰길로 칠한 두 곳을 잇는 길만 큰길로 그린다.
+        const major = p.major && target.major;
+        const bendRaw = bendByPair.get([p.region.id, exit.to].sort().join("|"));
+        // 중간점은 지도 전체 좌표라 캔버스 원점만큼 옮겨 쓴다. 길은 방향이 없어서
+        // 저장된 차례가 반대일 수 있다 — 가까운 끝에서 시작하도록 뒤집어 준다.
+        const shifted = bendRaw?.map((pt) => ({ x: pt.x - originX, y: pt.y - originY })) ?? null;
+        const bendPoints =
+          shifted && shifted.length > 1 && near(a, shifted[shifted.length - 1]) < near(a, shifted[0])
+            ? [...shifted].reverse()
+            : shifted;
+
         return [
           {
             key: `${p.region.id}-${exit.id}`,
@@ -146,13 +179,16 @@ export default function CityMap({ selectedId, onSelect }: Props) {
             isDoor: exit.direction === "door",
             twoWay,
             skewed,
-            start: edgeToward(a, b),
-            end: edgeToward(b, a),
+            major,
+            bend: bendPoints,
+            // 꺾임 길은 옆 지역이 아니라 첫·마지막 중간점 쪽으로 나가야 길과 이어진다.
+            start: edgeToward(a, bendPoints ? toPoint(bendPoints[0]) : b),
+            end: edgeToward(b, bendPoints ? toPoint(bendPoints[bendPoints.length - 1]) : a),
           },
         ];
       }),
     );
-  }, [layout, originX, originY]);
+  }, [layout, originX, originY, bendByPair]);
 
   const matches = useMemo(() => {
     const q = query.trim();
@@ -365,28 +401,48 @@ export default function CityMap({ selectedId, onSelect }: Props) {
                     ? "mk-active"
                     : link.isDoor
                       ? "mk-door"
-                      : link.skewed
-                        ? "mk-skew"
-                        : "mk-plain";
+                      : link.major
+                        ? "mk-major"
+                        : link.skewed
+                          ? "mk-skew"
+                          : "mk-plain";
                   const cls = active
                     ? styles.lineActive
                     : link.isDoor
                       ? styles.lineDoor
-                      : link.skewed
-                        ? styles.lineSkewed
-                        : styles.line;
+                      : link.major
+                        ? styles.lineMajor
+                        : link.skewed
+                          ? styles.lineSkewed
+                          : styles.line;
 
                   return (
                     <g key={link.key}>
-                      <line
-                        x1={link.start.cx}
-                        y1={link.start.cy}
-                        x2={link.end.cx}
-                        y2={link.end.cy}
-                        className={cls}
-                        markerEnd={`url(#${marker})`}
-                        markerStart={link.twoWay ? `url(#${marker})` : undefined}
-                      />
+                      {link.bend ? (
+                        <polyline
+                          points={[
+                            [link.start.cx, link.start.cy],
+                            ...link.bend.map((pt) => [pt.x, pt.y]),
+                            [link.end.cx, link.end.cy],
+                          ]
+                            .map(([x, y]) => `${x},${y}`)
+                            .join(" ")}
+                          fill="none"
+                          className={cls}
+                          markerEnd={`url(#${marker})`}
+                          markerStart={link.twoWay ? `url(#${marker})` : undefined}
+                        />
+                      ) : (
+                        <line
+                          x1={link.start.cx}
+                          y1={link.start.cy}
+                          x2={link.end.cx}
+                          y2={link.end.cy}
+                          className={cls}
+                          markerEnd={`url(#${marker})`}
+                          markerStart={link.twoWay ? `url(#${marker})` : undefined}
+                        />
+                      )}
                       {link.isDoor && (
                         <text
                           x={(link.start.cx + link.end.cx) / 2}
@@ -408,6 +464,8 @@ export default function CityMap({ selectedId, onSelect }: Props) {
                 const classes = [styles.node];
                 // evidence 는 옛 자료로 재구성한 지역이라 따로 구분해 둔다.
                 if (p.region.world === "evidence") classes.push(styles.nodeEvidence);
+                // 공식 지도가 안 그리는 실내는 바깥 노드 옆에 작게 붙인다.
+                if (p.indoor) classes.push(styles.nodeIndoor);
                 if (hasShop) classes.push(styles.nodeShop);
                 if (p.region.id === selectedId) classes.push(styles.nodeSelected);
                 if (matches.has(p.region.id)) classes.push(styles.nodeMatch);
@@ -419,8 +477,8 @@ export default function CityMap({ selectedId, onSelect }: Props) {
                     style={{
                       left: p.x - originX,
                       top: p.y - originY,
-                      width: NODE_W,
-                      height: NODE_H,
+                      width: p.indoor ? INDOOR_W : NODE_W,
+                      height: p.indoor ? INDOOR_H : NODE_H,
                     }}
                     onClick={() =>
                       onSelect(p.region.id === selectedId ? null : p.region.id)
@@ -442,7 +500,9 @@ export default function CityMap({ selectedId, onSelect }: Props) {
                       );
                     })}
 
-                    <span className={styles.nodeName}>{p.region.name ?? p.region.id}</span>
+                    <span className={styles.nodeName}>
+                      {p.region.name ? shortLabel(p.region.name) : p.region.id}
+                    </span>
 
                     {p.region.exits.some((e) => e.direction === "door") && (
                       <span className={styles.doorMark}>문</span>

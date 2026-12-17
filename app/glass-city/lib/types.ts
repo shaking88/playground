@@ -49,6 +49,12 @@ export interface PlacedRegion {
   region: Region;
   x: number;
   y: number;
+  /** 공식 지도에서 큰길로 표시된 지역. */
+  major: boolean;
+  /** 공식 지도에 좌표가 없는 실내 지역 — 이어진 바깥 노드 옆에 붙여 놓는다. */
+  indoor: boolean;
+  /** 실내를 붙여 놓은 바깥 노드. 바깥 노드 자신이거나 이어진 데가 없으면 null. */
+  anchorId: string | null;
 }
 
 export interface MapLayout {
