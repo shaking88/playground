@@ -585,6 +585,42 @@
   opacity: 0.72;
 }
 
+.roomStackRow {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+/* 쌓는 순서 버튼 — 지도 확대 버튼과 같은 결로 맞춘다. */
+.roomStackRow button {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s, color 0.1s;
+}
+
+.roomStackRow button:hover {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.roomStackRow button:active {
+  transform: translateY(1px);
+}
+
+.roomHint {
+  margin: 2px 0 6px;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
 .nodeIndoor {
   padding: 2px 6px;
   border-style: dotted;

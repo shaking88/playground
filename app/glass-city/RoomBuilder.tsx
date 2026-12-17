@@ -10,7 +10,20 @@ import type { CatalogItem } from "./lib/game-data";
 // FLOOR_DEFAULTS 를 여기서 쓸 일이 없어 import 하지 않는다.
 import { drawRoom } from "./lib/room-render";
 import type { RoomColors } from "./lib/room-render";
-import { BOUNDS, CANVAS_H, CANVAS_W, clampX, clampY, FLOOR_H, FLOOR_TOP, hitTest, toScreen } from "./lib/room";
+import {
+  BOUNDS,
+  bringToFront,
+  CANVAS_H,
+  CANVAS_W,
+  clampX,
+  clampY,
+  clampZ,
+  FLOOR_H,
+  FLOOR_TOP,
+  hitTest,
+  sendToBack,
+  toScreen,
+} from "./lib/room";
 import type { Placement } from "./lib/room";
 
 interface Props {
@@ -148,7 +161,7 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
     if (hit) {
       // dx 는 좌우라 방 좌표 그대로 빼도 되지만, dy 는 반드시 화면 좌표(anchor.sy)로
       // 재야 한다 — hit.y(방 좌표)를 바로 쓰면 위 설명대로 어긋난다.
-      const anchor = toScreen(hit.x, hit.y);
+      const anchor = toScreen(hit.x, hit.y, hit.z);
       dragRef.current = { id: hit.id, dx: sx - hit.x, dy: sy - anchor.sy };
       e.currentTarget.setPointerCapture(e.pointerId);
     }
@@ -179,6 +192,8 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
         itemKey: item.key,
         x: DROP_X,
         y: DROP_Y,
+        z: 0,
+        seq: 0,
         facing: 0,
         colorMap: null,
       };
@@ -197,7 +212,7 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
     if (selectedId === id) setSelectedId(null);
   };
 
-  /** 선택된 가구를 방향키로 1px 민다. 캔버스를 못 쓰는 상황을 위한 길이다. */
+  /** 선택된 가구를 방향키로 1px 민다(PageUp/PageDown 은 높이). 캔버스를 못 쓰는 상황을 위한 길이다. */
   const onListKeyDown = (e: React.KeyboardEvent) => {
     if (!selected) return;
     const step = e.shiftKey ? 10 : 1;
@@ -206,6 +221,9 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
       ArrowRight: { x: clampX(selected.x + step) },
       ArrowUp: { y: clampY(selected.y - step) },
       ArrowDown: { y: clampY(selected.y + step) },
+      // 높이는 PageUp/PageDown 으로 올리고 내린다. Shift 는 이미 10px 씩 움직이는 데 쓴다.
+      PageUp: { z: clampZ(selected.z + step) },
+      PageDown: { z: clampZ(selected.z - step) },
     };
     const patch = moves[e.key];
     if (patch) {
@@ -336,6 +354,36 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
                 onChange={(e) => update(selected.id, { y: clampY(Number(e.target.value)) })}
               />
             </label>
+            <label>
+              높이
+              <input
+                type="number"
+                min={BOUNDS.z[0]}
+                max={BOUNDS.z[1]}
+                value={selected.z}
+                onChange={(e) => update(selected.id, { z: clampZ(Number(e.target.value)) })}
+              />
+              <input
+                aria-label="높이 조절"
+                type="range"
+                min={BOUNDS.z[0]}
+                max={BOUNDS.z[1]}
+                value={selected.z}
+                onChange={(e) => update(selected.id, { z: clampZ(Number(e.target.value)) })}
+              />
+            </label>
+            <p className={styles.roomHint}>높이 값이 클수록 위로 올라가요.</p>
+            <div className={styles.roomStackRow}>
+              <button type="button" onClick={() => onChange(bringToFront(placements, selected.id))}>
+                맨 앞으로
+              </button>
+              <button type="button" onClick={() => onChange(sendToBack(placements, selected.id))}>
+                맨 뒤로
+              </button>
+            </div>
+            <p className={styles.roomHint}>
+              겹친 가구 중 누가 위에 올지 정해요. 누르지 않은 가구끼리는 앞뒤 순서 그대로예요.
+            </p>
             <label>
               색
               <select

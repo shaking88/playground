@@ -17,6 +17,7 @@ import {
   sprayUsage,
   toggleCart as toggleLine,
 } from "./lib/room";
+import { normalizePlacements } from "./lib/room";
 import type { CartLine, Placement } from "./lib/room";
 import type { RoomColors } from "./lib/room-render";
 
@@ -58,7 +59,7 @@ export default function GlassCityPage() {
       if (!saved) return;
       const parsed = JSON.parse(saved);
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (Array.isArray(parsed?.placements)) setPlacements(parsed.placements);
+      if (Array.isArray(parsed?.placements)) setPlacements(normalizePlacements(parsed.placements));
       if (parsed?.colors) setRoomColors(parsed.colors);
     } catch {
       /* 저장소를 못 써도 앱은 돈다 */

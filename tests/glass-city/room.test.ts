@@ -4,6 +4,10 @@ import {
   CANVAS_H,
   CANVAS_W,
   clampX,
+  clampZ,
+  bringToFront,
+  normalizePlacements,
+  sendToBack,
   clampY,
   FLOOR_TOP,
   byDepth,
@@ -59,13 +63,13 @@ describe("clampY", () => {
 });
 
 /** 테스트용 배치 한 개. */
-function at(id: string, x: number, y: number): Placement {
-  return { id, itemKey: `900:${id}`, x, y, facing: 0, colorMap: null };
+function at(id: string, x: number, y: number, z = 0, seq = 0): Placement {
+  return { id, itemKey: `900:${id}`, x, y, z, seq, facing: 0, colorMap: null };
 }
 
 /** 같은 아이템을 여러 번 놓는 테스트용 배치. */
 function placed(itemKey: string, id: string): Placement {
-  return { id, itemKey, x: 100, y: 100, facing: 0, colorMap: null };
+  return { id, itemKey, x: 100, y: 100, z: 0, seq: 0, facing: 0, colorMap: null };
 }
 
 describe("toScreen", () => {
@@ -116,6 +120,119 @@ describe("sortedForDraw", () => {
 
 /** 가로 40 세로 40, 바닥 가운데가 앵커인 네모 스프라이트. */
 const box40 = (): SpriteBox => ({ w: 40, h: 40, anchorX: 20, anchorY: 40 });
+
+describe("높이(z)", () => {
+  it("0 아래와 200 위는 잘라낸다", () => {
+    expect(clampZ(-5)).toBe(0);
+    expect(clampZ(0)).toBe(0);
+    expect(clampZ(200)).toBe(200);
+    expect(clampZ(250)).toBe(200);
+  });
+
+  it("소수는 반올림한다", () => {
+    expect(clampZ(37.4)).toBe(37);
+  });
+
+  it("높이만큼 화면에서 위로 올라간다 — 게임 설명과 같다", () => {
+    const ground = toScreen(240, 260);
+    const lifted = toScreen(240, 260, 80);
+    expect(lifted.sx).toBe(ground.sx);
+    expect(lifted.sy).toBe(ground.sy - 80);
+  });
+
+  it("높이를 안 주면 예전과 똑같다", () => {
+    expect(toScreen(240, 260)).toEqual(toScreen(240, 260, 0));
+  });
+
+  it("그리는 순서는 높이가 아니라 앞뒤로만 정한다", () => {
+    const low = at("low", 100, 400, 0);
+    const high = at("high", 100, 100, 200);
+    expect(sortedForDraw([low, high]).map((p) => p.id)).toEqual(["high", "low"]);
+  });
+
+  it("올려놓은 가구는 올라간 자리에서 집힌다", () => {
+    // 바닥점 (100,210) 짜리를 60 올리면 스프라이트는 y 110~150 으로 간다.
+    const p = at("a", 100, 20, 60);
+    expect(hitTest([p], 100, 140, box40, () => true)?.id).toBe("a");
+    expect(hitTest([p], 100, 200, box40, () => true)).toBeNull();
+  });
+});
+
+describe("쌓이는 순서(seq)", () => {
+  it("앞뒤가 같으면 순서값이 큰 쪽이 앞에 그려진다", () => {
+    const a = at("a", 100, 300, 0, 0);
+    const b = at("b", 100, 300, 0, 5);
+    expect(sortedForDraw([b, a]).map((p) => p.id)).toEqual(["a", "b"]);
+  });
+
+  it("순서값을 주면 앞뒤와 상관없이 그 순서가 이긴다", () => {
+    const back = at("back", 100, 100, 0, 99);
+    const front = at("front", 100, 400, 0, 0);
+    expect(sortedForDraw([front, back]).map((p) => p.id)).toEqual(["front", "back"]);
+  });
+
+  it("아무도 안 건드린 방은 예전처럼 앞뒤로만 그려진다", () => {
+    const ps = [at("c", 100, 400), at("a", 100, 100), at("b", 100, 300)];
+    expect(sortedForDraw(ps).map((p) => p.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("맨 앞으로 누르면 더 앞(앞뒤가 큰) 가구보다도 위에 온다", () => {
+    const ps = [at("뒤", 100, 100), at("앞", 100, 480)];
+    const next = bringToFront(ps, "뒤");
+    expect(sortedForDraw(next).map((p) => p.id)).toEqual(["앞", "뒤"]);
+  });
+
+  it("맨 뒤로 누르면 더 뒤(앞뒤가 작은) 가구보다도 아래로 간다", () => {
+    const ps = [at("뒤", 100, 100), at("앞", 100, 480)];
+    const next = sendToBack(ps, "앞");
+    expect(sortedForDraw(next).map((p) => p.id)).toEqual(["앞", "뒤"]);
+  });
+
+  it("맨 앞으로 보내면 제일 큰 순서값을 받는다", () => {
+    const ps = [at("a", 100, 300, 0, 0), at("b", 100, 300, 0, 3)];
+    const next = bringToFront(ps, "a");
+    expect(next.find((p) => p.id === "a")!.seq).toBe(4);
+    expect(sortedForDraw(next).map((p) => p.id)).toEqual(["b", "a"]);
+  });
+
+  it("맨 뒤로 보내면 제일 작은 순서값을 받는다", () => {
+    const ps = [at("a", 100, 300, 0, 0), at("b", 100, 300, 0, 3)];
+    const next = sendToBack(ps, "b");
+    expect(next.find((p) => p.id === "b")!.seq).toBe(-1);
+    expect(sortedForDraw(next).map((p) => p.id)).toEqual(["b", "a"]);
+  });
+
+  it("없는 id 면 아무것도 안 바뀐다", () => {
+    const ps = [at("a", 100, 300)];
+    expect(bringToFront(ps, "없음")).toEqual(ps);
+    expect(sendToBack(ps, "없음")).toEqual(ps);
+  });
+
+  it("집을 때도 맨 앞에 그려진 것부터 집는다", () => {
+    const a = at("a", 100, 20, 0, 0);
+    const b = at("b", 100, 20, 0, 1);
+    expect(hitTest([a, b], 100, 200, box40, () => true)?.id).toBe("b");
+  });
+});
+
+describe("normalizePlacements", () => {
+  it("높이·순서가 없던 옛 저장본은 0 으로 읽는다", () => {
+    const old = [{ id: "a", itemKey: "900:a", x: 100, y: 100, facing: 0, colorMap: null }];
+    expect(normalizePlacements(old)).toEqual([
+      { id: "a", itemKey: "900:a", x: 100, y: 100, z: 0, seq: 0, facing: 0, colorMap: null },
+    ]);
+  });
+
+  it("높이는 한계 안으로 들여놓는다", () => {
+    const saved = [{ id: "a", itemKey: "900:a", x: 100, y: 100, z: 999, facing: 0, colorMap: null }];
+    expect(normalizePlacements(saved)[0].z).toBe(200);
+  });
+
+  it("배열이 아니면 빈 배열", () => {
+    expect(normalizePlacements(null)).toEqual([]);
+    expect(normalizePlacements({ nope: 1 })).toEqual([]);
+  });
+});
 
 describe("hitTest", () => {
   it("아무것도 없으면 null", () => {
@@ -310,8 +427,8 @@ describe("sprayUsage", () => {
 
   it("가구에 쓴 색도 센다", () => {
     const ps: Placement[] = [
-      { id: "a", itemKey: "900:3", x: 0, y: 0, facing: 0, colorMap: mint },
-      { id: "b", itemKey: "900:3", x: 0, y: 0, facing: 0, colorMap: navy },
+      { id: "a", itemKey: "900:3", x: 0, y: 0, z: 0, seq: 0, facing: 0, colorMap: mint },
+      { id: "b", itemKey: "900:3", x: 0, y: 0, z: 0, seq: 0, facing: 0, colorMap: navy },
     ];
     expect(sprayUsage(ps, { wall: null, floor: null }, sprays)).toEqual([
       { key: "175:1", times: 1 },
@@ -321,7 +438,7 @@ describe("sprayUsage", () => {
 
   it("목록에 없는 colorMap 은 센다", () => {
     const ps: Placement[] = [
-      { id: "a", itemKey: "900:3", x: 0, y: 0, facing: 0, colorMap: [0] },
+      { id: "a", itemKey: "900:3", x: 0, y: 0, z: 0, seq: 0, facing: 0, colorMap: [0] },
     ];
     expect(sprayUsage(ps, { wall: null, floor: null }, sprays)).toEqual([]);
   });

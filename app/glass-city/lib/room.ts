@@ -34,6 +34,10 @@ export function clampY(y: number): number {
   return clamp(y, BOUNDS.y[0], BOUNDS.y[1]);
 }
 
+export function clampZ(z: number): number {
+  return clamp(z, BOUNDS.z[0], BOUNDS.z[1]);
+}
+
 /** 방에 놓은 가구 한 개. */
 export interface Placement {
   /** 배치 인스턴스 고유 id. 같은 가구를 여러 개 놓을 수 있다. */
@@ -44,6 +48,14 @@ export interface Placement {
   x: number;
   /** 방 좌표 앞뒤. 클수록 앞(화면 아래). */
   y: number;
+  /** 높이. 클수록 화면에서 위로 올라간다(게임 꾸미기의 "높이"). */
+  z: number;
+  /**
+   * 쌓이는 순서. 앞뒤보다 먼저 보며, 클수록 앞(위)에 그린다. 기본값 0.
+   * 게임은 앞뒤로만 순서를 정해서 겹친 가구의 위아래를 직접 고를 수 없다.
+   * 여기서는 "맨 앞으로 / 맨 뒤로" 로 그 순서를 직접 정할 수 있게 둔다.
+   */
+  seq: number;
   /** 바라보는 방향 0~3. */
   facing: number;
   /** 집용 스프레이 colorMap 16칸. null 이면 가구 기본색. */
@@ -55,17 +67,55 @@ export interface Placement {
  *
  * 좌우는 그대로 쓰고, 앞뒤(20~500)를 바닥 띠 높이(152px)에 선형으로 깐다.
  * 원작은 깊이에 따라 스프라이트를 확대·축소하지 않으므로 배율은 두지 않는다.
+ * 높이(0~200)는 눌러 담지 않고 1 당 1px 그대로 위로 올린다 — 게임 안내문도
+ * "높이 값이 클수록 위로 올라가요" 라고만 말한다.
  */
-export function toScreen(x: number, y: number): { sx: number; sy: number } {
+export function toScreen(x: number, y: number, z = 0): { sx: number; sy: number } {
   const [y0, y1] = BOUNDS.y;
   const t = (clampY(y) - y0) / (y1 - y0);
-  return { sx: clampX(x), sy: Math.round(FLOOR_TOP + t * FLOOR_H) };
+  return { sx: clampX(x), sy: Math.round(FLOOR_TOP + t * FLOOR_H) - clampZ(z) };
 }
 
-/** 그리는 순서 비교. 앞뒤가 작은 것부터(뒤에서 앞으로). */
+/**
+ * 저장본에서 읽은 배치를 쓸 수 있는 꼴로 맞춘다.
+ * 높이를 넣기 전에 저장한 방에는 z 가 없다 — 그런 건 바닥(0)에 놓인 것으로 본다.
+ */
+export function normalizePlacements(raw: unknown): Placement[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((p) => ({
+    ...(p as Placement),
+    x: clampX(Number((p as Placement).x)),
+    y: clampY(Number((p as Placement).y)),
+    z: clampZ(Number((p as Placement).z ?? 0)),
+    seq: Math.round(Number((p as Placement).seq ?? 0)) || 0,
+  }));
+}
+
+/**
+ * 그리는 순서 비교. 순서값(seq)이 작은 것부터, 같으면 앞뒤가 작은 것부터.
+ *
+ * 기본 순서값은 모두 0 이라 손대지 않은 방은 예전처럼 앞뒤로만 그려진다.
+ * "맨 앞으로" 를 누른 가구만 0 보다 큰 값을 받아 앞뒤와 상관없이 맨 위로,
+ * "맨 뒤로" 는 0 보다 작은 값을 받아 맨 아래로 빠진다.
+ */
 export function byDepth(a: Placement, b: Placement): number {
+  if (a.seq !== b.seq) return a.seq - b.seq;
   if (a.y !== b.y) return a.y - b.y;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** 맨 앞으로 — 가장 큰 순서값보다 하나 큰 값을 준다. */
+export function bringToFront(ps: Placement[], id: string): Placement[] {
+  if (!ps.some((p) => p.id === id)) return ps;
+  const top = Math.max(...ps.map((p) => p.seq));
+  return ps.map((p) => (p.id === id ? { ...p, seq: top + 1 } : p));
+}
+
+/** 맨 뒤로 — 가장 작은 순서값보다 하나 작은 값을 준다. */
+export function sendToBack(ps: Placement[], id: string): Placement[] {
+  if (!ps.some((p) => p.id === id)) return ps;
+  const bottom = Math.min(...ps.map((p) => p.seq));
+  return ps.map((p) => (p.id === id ? { ...p, seq: bottom - 1 } : p));
 }
 
 /** 그리는 순서대로 정렬한 새 배열. */
@@ -101,7 +151,7 @@ export function hitTest(
   for (const p of frontFirst) {
     const b = box(p);
     if (!b) continue;
-    const { sx: ax, sy: ay } = toScreen(p.x, p.y);
+    const { sx: ax, sy: ay } = toScreen(p.x, p.y, p.z);
     const lx = sx - (ax - b.anchorX);
     const ly = sy - (ay - b.anchorY);
     if (lx < 0 || lx >= b.w || ly < 0 || ly >= b.h) continue;

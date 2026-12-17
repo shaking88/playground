@@ -111,7 +111,7 @@ export async function drawRoom(
     const box = spriteBoxOf(item, p.colorMap, p.facing);
     if (!box) continue;
     const sprite = await loadSprite(item, p.colorMap, p.facing);
-    const { sx, sy } = toScreen(p.x, p.y);
+    const { sx, sy } = toScreen(p.x, p.y, p.z);
     const left = sx - box.anchorX;
     const top = sy - box.anchorY;
     cx.drawImage(sprite.canvas, left, top);
