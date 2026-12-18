@@ -7,6 +7,9 @@ export const companyPolicy: FlexTimePolicy = {
   maxWeeklyHours: 52,
   standardDailyHours: 8,
 
+  // 월 기준근무시간 산정 기준 변경 (People팀 공지): 2027-01 부터 역일 → 근무일수 기준
+  workingDayBasisFrom: "2027-01",
+
   // 근무 인정 시간: 07:30 ~ 23:00
   workingWindow: { start: "07:30", end: "23:00" },
 

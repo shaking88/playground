@@ -23,6 +23,12 @@ export interface FlexTimePolicy {
   /** 1일 표준 근무시간 — 자동 분배·참고용 (예: 8) */
   standardDailyHours: number;
 
+  /**
+   * 월 기준근무시간을 "근무일수 기준"으로 산정하기 시작하는 달 ("YYYY-MM").
+   * 이 달부터는 근무일수 × 1일 표준 근무시간, 그 전까지는 역일 기준.
+   */
+  workingDayBasisFrom: string;
+
   /** 근무로 인정되는 시간대 (이 범위 안에서만 출퇴근, 예: 08:00~23:00) */
   workingWindow: TimeRange;
 

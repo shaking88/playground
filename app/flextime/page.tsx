@@ -9,8 +9,10 @@ import {
   isThirdWeekFriday,
   LEAVE_HOURS,
   leaveCreditMinutes,
+  countWorkingDays,
   monthlyBaseHours,
   monthlyMaxHours,
+  usesWorkingDayBasis,
   netForDay,
   workCreditMinutes,
   nightMealGrossNeed,
@@ -151,6 +153,10 @@ export default function FlexTimePage() {
 
   // 집계
   const baseHours = monthlyBaseHours(year, month, holidays, companyPolicy);
+  // 산정 근거 — 2027-01 부터는 근무일수 기준, 그 전은 역일 기준
+  const baseHint = usesWorkingDayBasis(year, month, companyPolicy)
+    ? `근무일수 ${countWorkingDays(year, month, holidays)}일 × ${companyPolicy.standardDailyHours}h`
+    : "역일 기준";
   const maxHours = monthlyMaxHours(year, month, companyPolicy);
   const leaveMin = leaveCreditMinutes(days, companyPolicy); // 휴가로 면제되는 실근무
   const requiredMin = Math.max(0, baseHours * 60 - leaveMin);
@@ -440,7 +446,7 @@ export default function FlexTimePage() {
               {year}년 {month}월 기준
             </h2>
             <dl className="mt-3 space-y-2 text-sm">
-              <Row label="기준 근무시간" value={`${baseHours}h`} />
+              <Row label="기준 근무시간" value={`${baseHours}h`} hint={baseHint} />
               <Row label="최대 근무시간" value={`${maxHours}h`} hint="휴일근무 포함" />
             </dl>
             <div className="mt-3 border-t border-zinc-200 pt-3 text-xs text-zinc-500">

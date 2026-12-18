@@ -119,10 +119,34 @@ export function countWeekdayHolidays(
   return count;
 }
 
+/** 그 달이 "근무일수 기준" 산정 대상인지 (policy.workingDayBasisFrom 이후인지) */
+export function usesWorkingDayBasis(
+  year: number,
+  month1to12: number,
+  policy: FlexTimePolicy,
+): boolean {
+  return `${year}-${String(month1to12).padStart(2, "0")}` >= policy.workingDayBasisFrom;
+}
+
+/** 그 달의 근무일수 — 평일 중 공휴일을 뺀 날 수 */
+export function countWorkingDays(
+  year: number,
+  month1to12: number,
+  holidayDates: Set<string>,
+): number {
+  return countWeekdays(year, month1to12) - countWeekdayHolidays(year, month1to12, holidayDates);
+}
+
 /**
- * 기준 근무시간(시간 단위). 선택적 근로시간제 = 정산기간(1개월) 평균 주 40시간.
+ * 기준 근무시간(시간 단위). 선택적 근로시간제 = 정산기간(1개월) 총량 관리.
+ *
+ * 2027-01 부터 (policy.workingDayBasisFrom) — 근무일수 기준:
+ *   근무일수 × 1일 표준 근무시간
+ *   예) 2027-01: 20일 × 8 = 160h
+ *
+ * 그 전까지 — 역일 기준:
  *   ⌊ 그 달의 역일수 ÷ 7 × 주기준시간 ⌋ − 평일공휴일수 × 공휴일차감
- * 예) 2026-06: ⌊30÷7×40⌋ − 1×8 = 171 − 8 = 163h
+ *   예) 2026-06: ⌊30÷7×40⌋ − 1×8 = 171 − 8 = 163h
  */
 export function monthlyBaseHours(
   year: number,
@@ -130,6 +154,10 @@ export function monthlyBaseHours(
   holidayDates: Set<string>,
   policy: FlexTimePolicy,
 ): number {
+  if (usesWorkingDayBasis(year, month1to12, policy)) {
+    const workingDays = countWorkingDays(year, month1to12, holidayDates);
+    return Math.max(0, workingDays * policy.standardDailyHours);
+  }
   const base = Math.floor((daysInMonth(year, month1to12) / 7) * policy.weeklyHours);
   const deduct = countWeekdayHolidays(year, month1to12, holidayDates) * policy.holidayDeductHours;
   return Math.max(0, base - deduct);
