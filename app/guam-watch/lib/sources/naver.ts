@@ -1,5 +1,5 @@
 import { gumToKst, kst } from "../time";
-import type { Leg, Quote, SearchQuery, Source } from "../types";
+import type { Leg, LegQuote, Quote, SearchQuery, Source } from "../types";
 
 /**
  * 네이버 항공권 내부 API 를 그대로 부른다. 쿠키·로그인·브라우저 없이 순수 fetch 로 된다
@@ -44,7 +44,11 @@ interface NaverFare {
 }
 
 interface NaverFareMapping {
-  /** "가는편itineraryId-오는편itineraryId". 구간 구분자는 "+" 라서 "-" 분리가 안전하다 */
+  /**
+   * 왕복은 "가는편itineraryId-오는편itineraryId" (구간 구분자는 "-" 가 아니라 "+"
+   * 라서 이 분리가 안전하다). 편도는 "-" 조인 없는 단일 id 다(실측,
+   * naver-api-findings.md) — 같은 타입을 두 응답 모양에 같이 쓴다.
+   */
   itineraryIds: string;
   fares: NaverFare[];
 }
@@ -117,6 +121,36 @@ function buildDeepLink(q: SearchQuery): string {
 }
 
 /**
+ * 편도 한 방향의 딥링크. 왕복과 경로 모양만 다르다("/{도착}-{출발}-{날짜}" 구간이
+ * 없다) — 실측(naver-api-findings.md 갱신분): 이 모양이 편도 조회 요청의
+ * referer 와도 정확히 같다. "out" 은 ICN→GUM(가는 날짜), "in" 은 GUM→ICN(오는 날짜).
+ */
+function buildOneWayDeepLink(q: SearchQuery, direction: "out" | "in"): string {
+  const from = direction === "out" ? q.from : q.to;
+  const to = direction === "out" ? q.to : q.from;
+  const date = (direction === "out" ? q.departDate : q.returnDate).replace(/-/g, "");
+  return (
+    `https://flight.naver.com/flights/international/${from}-${to}-${date}` +
+    `?adult=${q.adults}&child=${q.children}&infant=0&fareType=Y`
+  );
+}
+
+/**
+ * itineraryId 로 여정을 찾아 Leg 로 바꾼다. 못 찾으면 null — 응답이 깨졌거나
+ * fareMappings 가 존재하지 않는 itineraryId 를 가리키는 경우(실측상 없었지만
+ * 방어적으로 둔다)를 호출부가 조용히 건너뛸 수 있게 한다.
+ */
+function resolveLeg(
+  itineraryById: Map<string, NaverItinerary>,
+  id: string,
+  q: SearchQuery,
+  airlineMap: Record<string, string>,
+): Leg | null {
+  const it = itineraryById.get(id);
+  return it ? toLeg(it, q, airlineMap) : null;
+}
+
+/**
  * 응답(SSE 에서 골라낸 이벤트 하나)을 Quote[] 로 바꾼다. 거르지 않는다 —
  * 직항·시각 판정은 filter.ts 가 한다. 괌 쪽 시각만 여기서 KST 로 환산한다.
  * 어느 공항 시각인지 아는 건 여기뿐이기 때문이다.
@@ -129,10 +163,12 @@ export function parseNaver(raw: unknown, q: SearchQuery): Quote[] {
 
   const quotes: Quote[] = [];
   for (const mapping of data.fareMappings) {
+    // 왕복만 "가는편id-오는편id" 로 조인돼 있다. 구간 구분자는 "-" 가 아니라 "+" 라서
+    // 이 분리는 안전하다(실측, naver-api-findings.md).
     const [outId, inId] = mapping.itineraryIds.split("-");
-    const outItinerary = itineraryById.get(outId);
-    const inItinerary = itineraryById.get(inId);
-    if (!outItinerary || !inItinerary) continue;
+    const outLeg = resolveLeg(itineraryById, outId, q, airlineMap);
+    const inLeg = resolveLeg(itineraryById, inId, q, airlineMap);
+    if (!outLeg || !inLeg) continue;
 
     const totalPrice = cheapestTotal(mapping.fares, q);
     if (totalPrice === null) continue;
@@ -141,12 +177,41 @@ export function parseNaver(raw: unknown, q: SearchQuery): Quote[] {
       source: "naver",
       structure: "roundtrip",
       totalPrice,
-      outbound: toLeg(outItinerary, q, airlineMap),
-      inbound: toLeg(inItinerary, q, airlineMap),
+      outbound: outLeg,
+      inbound: inLeg,
       deepLink,
     });
   }
   return quotes;
+}
+
+/**
+ * 편도 응답을 LegQuote[] 로 바꾼다. parseNaver 와 거의 전부 같다 — 세그먼트→Leg
+ * 변환(toLeg), 요금 중 3인 총액 최저 고르기(cheapestTotal), 항공사 이름 조회가
+ * 전부 공유된다. 다른 점은 단 하나, fareMappings[].itineraryIds 가 "-" 조인 없는
+ * 단일 id 라는 것뿐이다(실측, naver-api-findings.md). 거르지 않는다 — filter.ts 가 한다.
+ */
+export function parseNaverLegs(
+  raw: unknown,
+  q: SearchQuery,
+  direction: "out" | "in",
+): LegQuote[] {
+  const data = raw as NaverResponse;
+  const airlineMap = data.status?.airlinesCodeMap ?? {};
+  const itineraryById = new Map(data.itineraries.map((it) => [it.itineraryId, it] as const));
+  const deepLink = buildOneWayDeepLink(q, direction);
+
+  const legs: LegQuote[] = [];
+  for (const mapping of data.fareMappings) {
+    const leg = resolveLeg(itineraryById, mapping.itineraryIds, q, airlineMap);
+    if (!leg) continue;
+
+    const totalPrice = cheapestTotal(mapping.fares, q);
+    if (totalPrice === null) continue;
+
+    legs.push({ source: "naver", direction, totalPrice, leg, deepLink });
+  }
+  return legs;
 }
 
 // ── SSE 처리. 파싱(parseNaver)과는 분리해서 각각 따로 이해할 수 있게 한다 ──
@@ -181,9 +246,20 @@ function pickCompletedEvent(events: unknown[]): unknown {
   return events.find(isCompletedEvent) ?? events[events.length - 1];
 }
 
-function buildRequestBody(q: SearchQuery) {
+function oneItinerary(from: string, to: string, date: string) {
   return {
-    tripType: "RT",
+    departureLocationCode: from,
+    arrivalLocationCode: to,
+    departureLocationType: "airport",
+    arrivalLocationType: "airport",
+    departureDate: date.replace(/-/g, ""),
+  };
+}
+
+/** 왕복/편도 공통 요청 몸체. 다른 건 tripType 과 itineraries 뿐이다(실측) */
+function buildRequestBody(q: SearchQuery, tripType: "RT" | "OW", itineraries: unknown[]) {
+  return {
+    tripType,
     device: "pc",
     seatClass: "Y",
     adultCount: q.adults,
@@ -192,22 +268,7 @@ function buildRequestBody(q: SearchQuery) {
     isNonstop: q.nonstopOnly,
     openReturnDays: 0,
     initialRequest: true,
-    itineraries: [
-      {
-        departureLocationCode: q.from,
-        arrivalLocationCode: q.to,
-        departureLocationType: "airport",
-        arrivalLocationType: "airport",
-        departureDate: q.departDate.replace(/-/g, ""),
-      },
-      {
-        departureLocationCode: q.to,
-        arrivalLocationCode: q.from,
-        departureLocationType: "airport",
-        arrivalLocationType: "airport",
-        departureDate: q.returnDate.replace(/-/g, ""),
-      },
-    ],
+    itineraries,
     flightFilter: {
       filter: {
         airlines: [],
@@ -233,28 +294,53 @@ function buildRequestBody(q: SearchQuery) {
   };
 }
 
+/** 네이버 호출의 공통부: 요청을 보내고 SSE 를 걷어 완료 이벤트 하나를 돌려준다 */
+async function searchNaver(body: unknown, referer: string): Promise<unknown> {
+  const res = await fetch(ENDPOINT, {
+    method: "POST",
+    headers: {
+      accept: "text/event-stream",
+      "content-type": "application/json",
+      "accept-language": "ko-KR",
+      referer,
+      "user-agent": USER_AGENT,
+    },
+    body: JSON.stringify(body),
+  });
+
+  // 성공 시 201 이다(200 아님) — 실측. 혹시 바뀔 수 있으니 200 도 허용한다
+  if (res.status !== 201 && res.status !== 200) {
+    throw new Error(`네이버 조회 실패: HTTP ${res.status}`);
+  }
+
+  const events = parseSseEvents(await res.text());
+  return pickCompletedEvent(events);
+}
+
 export const naverSource: Source = {
   name: "naver",
   async fetchQuotes(q) {
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: {
-        accept: "text/event-stream",
-        "content-type": "application/json",
-        "accept-language": "ko-KR",
-        referer: buildDeepLink(q),
-        "user-agent": USER_AGENT,
-      },
-      body: JSON.stringify(buildRequestBody(q)),
-    });
-
-    // 성공 시 201 이다(200 아님) — 실측. 혹시 바뀔 수 있으니 200 도 허용한다
-    if (res.status !== 201 && res.status !== 200) {
-      throw new Error(`네이버 조회 실패: HTTP ${res.status}`);
-    }
-
-    const events = parseSseEvents(await res.text());
-    const chosen = pickCompletedEvent(events);
+    const itineraries = [
+      oneItinerary(q.from, q.to, q.departDate),
+      oneItinerary(q.to, q.from, q.returnDate),
+    ];
+    const chosen = await searchNaver(buildRequestBody(q, "RT", itineraries), buildDeepLink(q));
     return parseNaver(chosen, q);
+  },
+
+  /**
+   * 편도 한 방향 조회. 요청은 왕복과 같은 엔드포인트·헤더에 tripType: "OW",
+   * itineraries 1개만 다르다(실측). referer 도 왕복과 다른 편도 전용 모양이다.
+   */
+  async fetchLegQuotes(q, direction) {
+    const itinerary =
+      direction === "out"
+        ? oneItinerary(q.from, q.to, q.departDate)
+        : oneItinerary(q.to, q.from, q.returnDate);
+    const chosen = await searchNaver(
+      buildRequestBody(q, "OW", [itinerary]),
+      buildOneWayDeepLink(q, direction),
+    );
+    return parseNaverLegs(chosen, q, direction);
   },
 };

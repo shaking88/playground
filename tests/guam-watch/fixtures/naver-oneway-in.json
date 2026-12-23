@@ -1,0 +1,308 @@
+{
+  "uniqueId": "d18023e9-0d9b-41b6-b5f9-0856c6459436",
+  "status": {
+    "searchKey": "OWY210PY20270228GUMAICNA",
+    "isCompleted": true,
+    "requestedPartnerCount": 20,
+    "completedPartnerCount": 20,
+    "airlinesCodeMap": {
+      "KE": "대한항공",
+      "RS": "에어서울"
+    },
+    "lowestFare": {
+      "direct": 367300,
+      "a01": 377890
+    }
+  },
+  "itineraries": [
+    {
+      "itineraryId": "20270228GUMICNKE0418",
+      "duration": 17400,
+      "sequence": 1,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "GUM",
+            "date": "20270228",
+            "time": "0240"
+          },
+          "arrival": {
+            "airportCode": "ICN",
+            "date": "20270228",
+            "time": "0630"
+          },
+          "marketingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0418"
+          },
+          "operatingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": ""
+          },
+          "flightDuration": 17400,
+          "groundDuration": 0,
+          "aircraftCode": "773",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": 38
+    },
+    {
+      "itineraryId": "20270228GUMICNRS0914",
+      "duration": 17400,
+      "sequence": 1,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "GUM",
+            "date": "20270228",
+            "time": "0200"
+          },
+          "arrival": {
+            "airportCode": "ICN",
+            "date": "20270228",
+            "time": "0550"
+          },
+          "marketingCarrier": {
+            "airlineCode": "RS",
+            "flightNumber": "0914"
+          },
+          "operatingCarrier": {
+            "airlineCode": "RS",
+            "flightNumber": ""
+          },
+          "flightDuration": 17400,
+          "groundDuration": 0,
+          "aircraftCode": "321",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": -46
+    },
+    {
+      "itineraryId": "20270228GUMICNKE0416",
+      "duration": 17400,
+      "sequence": 1,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "GUM",
+            "date": "20270228",
+            "time": "1650"
+          },
+          "arrival": {
+            "airportCode": "ICN",
+            "date": "20270228",
+            "time": "2040"
+          },
+          "marketingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0416"
+          },
+          "operatingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": ""
+          },
+          "flightDuration": 17400,
+          "groundDuration": 0,
+          "aircraftCode": "773",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": 38
+    }
+  ],
+  "fareMappings": [
+    {
+      "itineraryIds": "20270228GUMICNKE0418",
+      "fares": [
+        {
+          "partnerCode": "TBK033",
+          "fareType": "A01/B16",
+          "adult": {
+            "totalFare": 367300,
+            "qCharge": 80200,
+            "tax": 14900,
+            "hideMemberFare": true
+          },
+          "child": {
+            "totalFare": 300000,
+            "qCharge": 80200,
+            "tax": 14900,
+            "hideMemberFare": true
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "SKP206",
+          "fareType": "A01",
+          "adult": {
+            "totalFare": 377890,
+            "qCharge": 0,
+            "tax": 0
+          },
+          "child": {
+            "totalFare": 377890,
+            "qCharge": 0,
+            "tax": 0
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "UNKNOWN"
+        },
+        {
+          "partnerCode": "HDP010",
+          "fareType": "A01/B80",
+          "adult": {
+            "totalFare": 378220,
+            "tax": 13600,
+            "qCharge": 81500
+          },
+          "child": {
+            "totalFare": 309490,
+            "tax": 13600,
+            "qCharge": 81500
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isFreeSameDayRefundable": true
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270228GUMICNKE0416",
+      "fares": [
+        {
+          "partnerCode": "TBK033",
+          "fareType": "A01/B16",
+          "adult": {
+            "totalFare": 399700,
+            "qCharge": 80200,
+            "tax": 14900,
+            "hideMemberFare": true
+          },
+          "child": {
+            "totalFare": 324100,
+            "qCharge": 80200,
+            "tax": 14900,
+            "hideMemberFare": true
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "HDP010",
+          "fareType": "A01/B80",
+          "adult": {
+            "totalFare": 412110,
+            "tax": 13600,
+            "qCharge": 81500
+          },
+          "child": {
+            "totalFare": 333520,
+            "tax": 13600,
+            "qCharge": 81500
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isFreeSameDayRefundable": true
+        },
+        {
+          "partnerCode": "GTG204",
+          "fareType": "A01",
+          "adult": {
+            "totalFare": 430369,
+            "qCharge": 0,
+            "tax": 0
+          },
+          "child": {
+            "totalFare": 346269,
+            "qCharge": 0,
+            "tax": 0
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "UNKNOWN"
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270228GUMICNRS0914",
+      "fares": [
+        {
+          "partnerCode": "TBK033",
+          "fareType": "A01/B16",
+          "adult": {
+            "totalFare": 402800,
+            "qCharge": 73500,
+            "tax": 13600,
+            "hideMemberFare": true
+          },
+          "child": {
+            "totalFare": 324700,
+            "qCharge": 73500,
+            "tax": 13600,
+            "hideMemberFare": true
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "WHY002",
+          "fareType": "A01/B91",
+          "adult": {
+            "totalFare": 409500,
+            "tax": 13600,
+            "qCharge": 73500
+          },
+          "child": {
+            "totalFare": 329700,
+            "tax": 13600,
+            "qCharge": 73500
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isHoneymoonBenefit": false
+        },
+        {
+          "partnerCode": "HDP010",
+          "fareType": "A01/B80",
+          "adult": {
+            "totalFare": 413980,
+            "tax": 87300,
+            "qCharge": 0
+          },
+          "child": {
+            "totalFare": 332380,
+            "tax": 87300,
+            "qCharge": 0
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isFreeSameDayRefundable": true
+        }
+      ]
+    }
+  ],
+  "isExpired": false
+}

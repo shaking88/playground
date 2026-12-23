@@ -2,11 +2,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { QUERY } from "../../app/guam-watch/lib/config";
-import { filterQuotes } from "../../app/guam-watch/lib/filter";
-import { parseNaver } from "../../app/guam-watch/lib/sources/naver";
+import { filterLegQuotes, filterQuotes } from "../../app/guam-watch/lib/filter";
+import { parseNaver, parseNaverLegs } from "../../app/guam-watch/lib/sources/naver";
 
 const raw: unknown = JSON.parse(
   readFileSync(join(__dirname, "fixtures/naver.json"), "utf8"),
+);
+
+const rawOut: unknown = JSON.parse(
+  readFileSync(join(__dirname, "fixtures/naver-oneway-out.json"), "utf8"),
+);
+const rawIn: unknown = JSON.parse(
+  readFileSync(join(__dirname, "fixtures/naver-oneway-in.json"), "utf8"),
 );
 
 // 캡처본(naver-api-findings.md 실측)에서 계산한 직항 왕복 9개 조합의 총액.
@@ -99,5 +106,80 @@ describe("parseNaver", () => {
     expect(only.outbound.arriveAt).toBe("2027-02-23T14:05:00+09:00");
     expect(only.inbound.departAt).toBe("2027-02-28T15:50:00+09:00");
     expect(only.inbound.arriveAt).toBe("2027-02-28T20:40:00+09:00");
+  });
+});
+
+// Task 16: 네이버 편도 조회. 픽스처는 naver-oneway-out.json(ICN→GUM 02-23),
+// naver-oneway-in.json(GUM→ICN 02-28) — 둘 다 직항 3건씩, naver-api-findings.md
+// 실측 그대로 깎았다. 왕복과 유일하게 다른 점은 fareMappings[].itineraryIds 가
+// "-" 조인 없는 단일 id 라는 것뿐이다.
+describe("parseNaverLegs", () => {
+  describe("가는 편 (ICN→GUM, out)", () => {
+    const legs = parseNaverLegs(rawOut, QUERY, "out");
+
+    it("직항 3건의 총액을 읽어낸다", () => {
+      const totals = legs.map((l) => l.totalPrice).sort((a, b) => a - b);
+      expect(totals).toEqual([1_047_300, 1_121_600, 1_464_000]);
+    });
+
+    it("source 와 direction 을 찍는다", () => {
+      expect(legs.every((l) => l.source === "naver")).toBe(true);
+      expect(legs.every((l) => l.direction === "out")).toBe(true);
+    });
+
+    it("경유 0회, 인천 쪽은 그대로 KST, 괌 쪽은 환산돼 있다", () => {
+      const cheapest = legs.find((l) => l.totalPrice === 1_121_600);
+      expect(cheapest).toBeDefined();
+      expect(cheapest!.leg.stops).toBe(0);
+      expect(cheapest!.leg.carrier).toBe("대한항공");
+      expect(cheapest!.leg.departAt).toBe("2027-02-23T09:50:00+09:00");
+      // 괌 도착 15:05 현지 → 14:05 KST (1시간 환산)
+      expect(cheapest!.leg.arriveAt).toBe("2027-02-23T14:05:00+09:00");
+    });
+
+    it("filterLegQuotes 를 거치면 통과 조건대로 한 건만 남는다", () => {
+      const matched = filterLegQuotes(legs);
+      expect(matched).toHaveLength(1);
+      expect(matched[0].totalPrice).toBe(1_121_600);
+    });
+  });
+
+  describe("오는 편 (GUM→ICN, in)", () => {
+    const legs = parseNaverLegs(rawIn, QUERY, "in");
+
+    it("직항 3건의 총액을 읽어낸다", () => {
+      const totals = legs.map((l) => l.totalPrice).sort((a, b) => a - b);
+      expect(totals).toEqual([1_034_600, 1_123_500, 1_130_300]);
+    });
+
+    it("source 와 direction 을 찍는다", () => {
+      expect(legs.every((l) => l.source === "naver")).toBe(true);
+      expect(legs.every((l) => l.direction === "in")).toBe(true);
+    });
+
+    it("경유 0회, 괌 쪽 출발은 환산되고 인천 쪽 도착은 그대로 KST 다", () => {
+      const cheapest = legs.find((l) => l.totalPrice === 1_123_500);
+      expect(cheapest).toBeDefined();
+      expect(cheapest!.leg.stops).toBe(0);
+      expect(cheapest!.leg.carrier).toBe("대한항공");
+      // 괌 출발 16:50 현지 → 15:50 KST (1시간 환산)
+      expect(cheapest!.leg.departAt).toBe("2027-02-28T15:50:00+09:00");
+      expect(cheapest!.leg.arriveAt).toBe("2027-02-28T20:40:00+09:00");
+    });
+
+    it("filterLegQuotes 를 거치면 통과 조건대로 한 건만 남는다", () => {
+      const matched = filterLegQuotes(legs);
+      expect(matched).toHaveLength(1);
+      expect(matched[0].totalPrice).toBe(1_123_500);
+    });
+  });
+
+  it("편도 2장 합계가 왕복 최저가(필터 통과)보다 싸다 — 이 기능이 존재하는 이유", () => {
+    const outCheapest = filterLegQuotes(parseNaverLegs(rawOut, QUERY, "out"))[0];
+    const inCheapest = filterLegQuotes(parseNaverLegs(rawIn, QUERY, "in"))[0];
+    const roundtripBest = filterQuotes(parseNaver(raw, QUERY))[0];
+
+    const onewaySum = outCheapest.totalPrice + inCheapest.totalPrice;
+    expect(onewaySum).toBeLessThan(roundtripBest.totalPrice);
   });
 });
