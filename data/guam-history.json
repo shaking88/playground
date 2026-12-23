@@ -1,0 +1,18 @@
+{
+  "runs": [
+    {
+      "at": "2026-12-23T11:58:11+09:00",
+      "best": null,
+      "perSource": {
+        "naver": null,
+        "skyscanner": null,
+        "trip": null,
+        "google": null
+      },
+      "failures": [],
+      "attempted": 0
+    }
+  ],
+  "lowest": null,
+  "consecutiveTotalFailures": 0
+}

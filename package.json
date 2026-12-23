@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "guam:check": "tsx --env-file=.env.local scripts/guam-check.ts",
+    "guam:now": "tsx --env-file=.env.local scripts/guam-check.ts --now"
   },
   "dependencies": {
     "next": "16.0.1",

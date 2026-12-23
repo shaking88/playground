@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import { emptyHistory, recordRun, type History } from "../../app/guam-watch/lib/history";
+import { runCheck, type RunDeps } from "../../app/guam-watch/lib/run";
+import type { Quote, Source, SourceName } from "../../app/guam-watch/lib/types";
+
+function quote(source: SourceName, totalPrice: number, ok = true): Quote {
+  return {
+    source,
+    totalPrice,
+    outbound: {
+      carrier: "대한항공",
+      // ok=false 면 06:30 출발 — 시각 조건에서 걸러진다
+      departAt: ok ? "2027-02-23T09:50:00+09:00" : "2027-02-23T06:30:00+09:00",
+      arriveAt: "2027-02-23T14:05:00+09:00",
+      stops: 0,
+    },
+    inbound: {
+      carrier: "대한항공",
+      departAt: "2027-02-28T15:50:00+09:00",
+      arriveAt: "2027-02-28T20:40:00+09:00",
+      stops: 0,
+    },
+  };
+}
+
+function fakeSource(name: SourceName, quotes: Quote[]): Source {
+  return { name, fetchQuotes: async () => quotes };
+}
+
+function brokenSource(name: SourceName): Source {
+  return {
+    name,
+    fetchQuotes: async () => {
+      throw new Error("캡차");
+    },
+  };
+}
+
+interface Sent {
+  subject: string;
+  body: string;
+}
+
+function deps(over: Partial<RunDeps> = {}): { d: RunDeps; sent: Sent[]; saved: History[]; logs: string[] } {
+  const sent: Sent[] = [];
+  const saved: History[] = [];
+  const logs: string[] = [];
+  const d: RunDeps = {
+    sources: [fakeSource("naver", [quote("naver", 2_338_900)])],
+    now: () => new Date("2026-12-23T21:30:00+09:00"),
+    readHistory: () => emptyHistory(),
+    writeHistory: (h) => void saved.push(h),
+    sendMail: async (subject, body) => void sent.push({ subject, body }),
+    log: (m) => void logs.push(m),
+    ...over,
+  };
+  return { d, sent, saved, logs };
+}
+
+describe("runCheck — 감시 종료일", () => {
+  it("종료일을 지나면 아무것도 하지 않는다", async () => {
+    const { d, sent, saved } = deps({ now: () => new Date("2027-02-09T09:30:00+09:00") });
+    await runCheck(d);
+    expect(sent).toHaveLength(0);
+    expect(saved).toHaveLength(0);
+  });
+
+  it("종료일 당일은 아직 돈다", async () => {
+    const { d, sent } = deps({ now: () => new Date("2027-02-08T09:30:00+09:00") });
+    await runCheck(d);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe("runCheck — 메일 발송 조건", () => {
+  it("첫 실행은 기준점이므로 보낸다", async () => {
+    const { d, sent } = deps();
+    await runCheck(d);
+    expect(sent[0].subject).toContain("감시 시작");
+  });
+
+  it("역대 최저가보다 싸면 보낸다", async () => {
+    const prior = recordRun(emptyHistory(), {
+      at: "2026-12-22T21:30:00+09:00",
+      best: quote("naver", 2_410_000),
+      perSource: {},
+      failures: [],
+      attempted: 1,
+    });
+    const { d, sent } = deps({ readHistory: () => prior });
+    await runCheck(d);
+    expect(sent[0].subject).toContain("최저가 갱신");
+  });
+
+  it("더 싸지 않으면 보내지 않지만 기록은 남긴다", async () => {
+    const prior = recordRun(emptyHistory(), {
+      at: "2026-12-22T21:30:00+09:00",
+      best: quote("naver", 2_100_000),
+      perSource: {},
+      failures: [],
+      attempted: 1,
+    });
+    const { d, sent, saved } = deps({ readHistory: () => prior });
+    await runCheck(d);
+    expect(sent).toHaveLength(0);
+    expect(saved[0].runs).toHaveLength(2);
+  });
+
+  it("조건에 맞는 편이 0건이면 보내지 않는다", async () => {
+    const { d, sent, saved } = deps({
+      sources: [fakeSource("naver", [quote("naver", 2_000_000, false)])],
+    });
+    await runCheck(d);
+    expect(sent).toHaveLength(0);
+    expect(saved[0].runs[0].best).toBeNull();
+  });
+});
+
+describe("runCheck — 소스 실패", () => {
+  it("한 소스가 터져도 나머지로 진행한다", async () => {
+    const { d, sent, saved } = deps({
+      sources: [brokenSource("trip"), fakeSource("naver", [quote("naver", 2_338_900)])],
+    });
+    await runCheck(d);
+    expect(sent).toHaveLength(1);
+    expect(saved[0].runs[0].failures).toEqual(["trip"]);
+  });
+
+  it("실패한 소스를 메일 본문에 적는다", async () => {
+    const { d, sent } = deps({
+      sources: [brokenSource("trip"), fakeSource("naver", [quote("naver", 2_338_900)])],
+    });
+    await runCheck(d);
+    expect(sent[0].body).toContain("조회 실패");
+  });
+
+  it("전부 실패하면 메일을 보내지 않는다", async () => {
+    const { d, sent, saved } = deps({
+      sources: [brokenSource("naver"), brokenSource("skyscanner"), brokenSource("trip"), brokenSource("google")],
+    });
+    await runCheck(d);
+    expect(sent).toHaveLength(0);
+    expect(saved[0].consecutiveTotalFailures).toBe(1);
+  });
+});
+
+describe("runCheck — 조회가 깨졌을 때", () => {
+  const allBroken: Source[] = [
+    brokenSource("naver"),
+    brokenSource("skyscanner"),
+    brokenSource("trip"),
+    brokenSource("google"),
+  ];
+
+  function historyWithFailures(n: number): History {
+    return { ...emptyHistory(), consecutiveTotalFailures: n };
+  }
+
+  it("전부 실패 3회째에 경고를 한 번 보낸다", async () => {
+    const { d, sent, saved } = deps({ sources: allBroken, readHistory: () => historyWithFailures(2) });
+    await runCheck(d);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toBe("[괌 항공권] 조회가 깨졌습니다");
+    expect(saved[0].brokenNotifiedAt).toBe("2026-12-23T21:30:00+09:00");
+  });
+
+  it("이미 경고를 보냈으면 또 보내지 않는다", async () => {
+    const { d, sent } = deps({
+      sources: allBroken,
+      readHistory: () => ({ ...historyWithFailures(5), brokenNotifiedAt: "2026-12-22T21:30:00+09:00" }),
+    });
+    await runCheck(d);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("복구되면 경고 기록이 지워져 다음에 또 알릴 수 있다", async () => {
+    const { d, saved } = deps({
+      readHistory: () => ({ ...historyWithFailures(5), brokenNotifiedAt: "2026-12-22T21:30:00+09:00" }),
+    });
+    await runCheck(d);
+    expect(saved[0].brokenNotifiedAt).toBeUndefined();
+    expect(saved[0].consecutiveTotalFailures).toBe(0);
+  });
+});
