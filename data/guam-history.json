@@ -29,7 +29,8 @@
           "arriveAt": "2027-02-28T20:40:00+09:00",
           "stops": 0
         },
-        "deepLink": "https://flight.naver.com/flights/international/ICN-GUM-20270223/GUM-ICN-20270228?adult=2&child=1&infant=0&fareType=Y"
+        "deepLink": "https://flight.naver.com/flights/international/ICN-GUM-20270223/GUM-ICN-20270228?adult=2&child=1&infant=0&fareType=Y",
+        "structure": "roundtrip"
       },
       "perSource": {
         "naver": 2316900,
@@ -57,7 +58,8 @@
           "arriveAt": "2027-02-28T20:40:00+09:00",
           "stops": 0
         },
-        "deepLink": "https://flight.naver.com/flights/international/ICN-GUM-20270223/GUM-ICN-20270228?adult=2&child=1&infant=0&fareType=Y"
+        "deepLink": "https://flight.naver.com/flights/international/ICN-GUM-20270223/GUM-ICN-20270228?adult=2&child=1&infant=0&fareType=Y",
+        "structure": "roundtrip"
       },
       "perSource": {
         "naver": 2293700,
@@ -67,6 +69,73 @@
       },
       "failures": [],
       "attempted": 2
+    },
+    {
+      "at": "2026-12-23T14:22:38+09:00",
+      "best": {
+        "source": "naver",
+        "totalPrice": 2293700,
+        "outbound": {
+          "carrier": "대한항공",
+          "departAt": "2027-02-23T09:50:00+09:00",
+          "arriveAt": "2027-02-23T14:05:00+09:00",
+          "stops": 0
+        },
+        "inbound": {
+          "carrier": "대한항공",
+          "departAt": "2027-02-28T15:50:00+09:00",
+          "arriveAt": "2027-02-28T20:40:00+09:00",
+          "stops": 0
+        },
+        "deepLink": "https://flight.naver.com/flights/international/ICN-GUM-20270223/GUM-ICN-20270228?adult=2&child=1&infant=0&fareType=Y",
+        "structure": "roundtrip"
+      },
+      "perSource": {
+        "naver": 2293700,
+        "skyscanner": 2368200,
+        "trip": 2419200,
+        "google": null
+      },
+      "failures": [
+        "google"
+      ],
+      "attempted": 4
+    },
+    {
+      "at": "2026-12-23T15:28:01+09:00",
+      "best": {
+        "source": "naver",
+        "structure": "oneways",
+        "totalPrice": 2245100,
+        "outbound": {
+          "carrier": "대한항공",
+          "departAt": "2027-02-23T09:50:00+09:00",
+          "arriveAt": "2027-02-23T14:05:00+09:00",
+          "stops": 0
+        },
+        "inbound": {
+          "carrier": "대한항공",
+          "departAt": "2027-02-28T15:50:00+09:00",
+          "arriveAt": "2027-02-28T20:40:00+09:00",
+          "stops": 0
+        },
+        "legPrices": {
+          "out": 1121600,
+          "in": 1123500
+        },
+        "outboundDeepLink": "https://flight.naver.com/flights/international/ICN-GUM-20270223?adult=2&child=1&infant=0&fareType=Y",
+        "inboundDeepLink": "https://flight.naver.com/flights/international/GUM-ICN-20270228?adult=2&child=1&infant=0&fareType=Y"
+      },
+      "perSource": {
+        "naver": 2293700,
+        "skyscanner": 2368200,
+        "trip": 2421800,
+        "google": null
+      },
+      "failures": [
+        "google"
+      ],
+      "attempted": 4
     }
   ],
   "lowest": null,
