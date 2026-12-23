@@ -37,6 +37,7 @@
 | `app/guam-watch/lib/mail.ts` | 메일 제목·본문 만들기, Gmail 발송 |
 | `app/guam-watch/lib/run.ts` | 전체 흐름. 의존성 주입받음 |
 | `app/guam-watch/lib/browser.ts` | Playwright Chrome 기동 (전용 프로필) |
+| `app/guam-watch/lib/parse.ts` | 화면 문자열 → 숫자·날짜. 브라우저 소스 셋이 공유 |
 | `app/guam-watch/lib/sources/naver.ts` | 네이버 내부 API |
 | `app/guam-watch/lib/sources/skyscanner.ts` | 스카이스캐너 (브라우저) |
 | `app/guam-watch/lib/sources/trip.ts` | 트립닷컴 (브라우저) |
@@ -440,6 +441,24 @@ describe("filterQuotes — 한쪽 편만 조건을 만족하면 탈락", () => {
   });
 });
 
+describe("filterQuotes — 다음날 도착", () => {
+  // 인천 21:00 출발편은 출발 조건(07:00 이후)을 통과하지만 괌에 다음날 새벽 도착한다.
+  // 시각만 비교하면 01:30 이 "22:00 이전" 으로 읽혀 조건 밖 항공편이 통과해 버린다.
+  it("다음날 도착이면 걸러진다", () => {
+    const q = baseQuote({
+      outbound: leg("2027-02-23T21:00:00+09:00", "2027-02-24T01:30:00+09:00"),
+    });
+    expect(filterQuotes([q])).toHaveLength(0);
+  });
+
+  it("오는 편이 다음날 도착이어도 걸러진다", () => {
+    const q = baseQuote({
+      inbound: leg("2027-02-28T20:00:00+09:00", "2027-03-01T00:50:00+09:00"),
+    });
+    expect(filterQuotes([q])).toHaveLength(0);
+  });
+});
+
 describe("filterQuotes — 정렬", () => {
   it("총액 오름차순으로 내놓는다", () => {
     const cheap = baseQuote({ totalPrice: 2_100_000 });
@@ -510,6 +529,9 @@ const ALL_SOURCES: SourceName[] = ["naver", "skyscanner", "trip", "google"];
 function legOk(leg: Leg): boolean {
   if (leg.stops !== 0) return false;
   if (minuteOfDay(leg.departAt) < EARLIEST_DEPART_MIN) return false;
+  // 다음날 도착은 시각만으로 판정하면 안 된다 — 01:30 도착이 "22:00 이전" 으로
+  // 읽혀 야간편이 통과해 버린다. 출발과 같은 날 도착해야 한다
+  if (leg.arriveAt.slice(0, 10) !== leg.departAt.slice(0, 10)) return false;
   if (minuteOfDay(leg.arriveAt) > LATEST_ARRIVE_MIN) return false;
   return true;
 }
@@ -542,7 +564,7 @@ export function cheapestBySource(quotes: Quote[]): Record<SourceName, number | n
 - [ ] **Step 4: 테스트 통과 확인**
 
 Run: `npx vitest run tests/guam-watch/filter.test.ts`
-Expected: PASS — 12건 전부
+Expected: PASS — 14건 전부
 
 - [ ] **Step 5: 커밋**
 
@@ -602,12 +624,18 @@ function quote(totalPrice: number): Quote {
   };
 }
 
-function run(at: string, best: Quote | null, failures: RunRecord["failures"] = []): RunRecord {
+function run(
+  at: string,
+  best: Quote | null,
+  failures: RunRecord["failures"] = [],
+  attempted = 4,
+): RunRecord {
   return {
     at,
     best,
     perSource: { naver: best?.totalPrice ?? null, skyscanner: null, trip: null, google: null },
     failures,
+    attempted,
   };
 }
 
@@ -715,6 +743,16 @@ describe("recordRun", () => {
     expect(h.consecutiveTotalFailures).toBe(0);
     expect(h.lowest).toBeNull();
   });
+
+  it("소스를 빼서 세 개만 돌려도 전부 실패를 제대로 센다", () => {
+    // 깨진 소스를 빼는 건 운영 안내가 권하는 정상 복구 절차다. 실패 판정을
+    // 4 로 고정하면 그 뒤로 연속 실패 카운트가 영영 안 올라간다
+    const h = recordRun(
+      emptyHistory(),
+      run("2026-12-23T09:30:00+09:00", null, ["naver", "skyscanner", "trip"], 3),
+    );
+    expect(h.consecutiveTotalFailures).toBe(1);
+  });
 });
 ```
 
@@ -742,6 +780,8 @@ export interface RunRecord {
   perSource: Partial<Record<SourceName, number | null>>;
   /** 조회 자체가 실패한 소스들 */
   failures: SourceName[];
+  /** 이번에 시도한 소스 수. "전부 실패" 판정이 이걸 기준으로 한다 */
+  attempted: number;
 }
 
 export interface History {
@@ -754,8 +794,6 @@ export interface History {
   /** "조회가 깨졌다" 경고를 보낸 시각. 중복 발송을 막는다 */
   brokenNotifiedAt?: string;
 }
-
-const ALL_SOURCE_COUNT = 4;
 
 export function emptyHistory(): History {
   return { runs: [], lowest: null, consecutiveTotalFailures: 0 };
@@ -793,7 +831,9 @@ export function isNewLowest(h: History, price: number): boolean {
 
 /** 실행 기록을 덧붙인 새 History 를 돌려준다. 원본은 건드리지 않는다 */
 export function recordRun(h: History, run: RunRecord): History {
-  const allFailed = run.failures.length === ALL_SOURCE_COUNT;
+  // 시도한 소스 수를 기준으로 판정한다. 4 로 고정하면 깨진 소스를 빼고 돌릴 때
+  // 전부 실패를 영영 못 센다
+  const allFailed = run.attempted > 0 && run.failures.length === run.attempted;
   const lowest =
     run.best !== null && isNewLowest(h, run.best.totalPrice)
       ? { at: run.at, quote: run.best }
@@ -811,7 +851,7 @@ export function recordRun(h: History, run: RunRecord): History {
 - [ ] **Step 4: 테스트 통과 확인**
 
 Run: `npx vitest run tests/guam-watch/history.test.ts`
-Expected: PASS — 13건 전부
+Expected: PASS — 15건 전부
 
 - [ ] **Step 5: 커밋**
 
@@ -1105,7 +1145,7 @@ export async function sendMail(subject: string, body: string): Promise<void> {
 - [ ] **Step 4: 테스트 통과 확인**
 
 Run: `npx vitest run tests/guam-watch/mail.test.ts`
-Expected: PASS — 11건 전부
+Expected: PASS — 10건 전부
 
 - [ ] **Step 5: 커밋**
 
@@ -1223,6 +1263,7 @@ describe("runCheck — 메일 발송 조건", () => {
       best: quote("naver", 2_410_000),
       perSource: {},
       failures: [],
+      attempted: 1,
     });
     const { d, sent } = deps({ readHistory: () => prior });
     await runCheck(d);
@@ -1235,6 +1276,7 @@ describe("runCheck — 메일 발송 조건", () => {
       best: quote("naver", 2_100_000),
       perSource: {},
       failures: [],
+      attempted: 1,
     });
     const { d, sent, saved } = deps({ readHistory: () => prior });
     await runCheck(d);
@@ -1403,10 +1445,11 @@ export async function runCheck(deps: RunDeps): Promise<void> {
     best,
     perSource: cheapestBySource(matched),
     failures,
+    attempted: deps.sources.length,
   };
   let next = recordRun(history, run);
 
-  const allFailed = failures.length === deps.sources.length && deps.sources.length > 0;
+  const allFailed = run.attempted > 0 && failures.length === run.attempted;
   const shouldWarn =
     allFailed &&
     next.consecutiveTotalFailures >= BROKEN_AFTER_FAILURES &&
@@ -1439,7 +1482,7 @@ export async function runCheck(deps: RunDeps): Promise<void> {
 - [ ] **Step 4: 테스트 통과 확인**
 
 Run: `npx vitest run tests/guam-watch/run.test.ts`
-Expected: PASS — 13건 전부
+Expected: PASS — 12건 전부
 
 - [ ] **Step 5: 소스 목록 자리 만들기**
 
@@ -1786,18 +1829,21 @@ git commit -m "guam-watch: 네이버 항공권 소스"
 
 ---
 
-### Task 8: 브라우저 기동과 스카이스캐너 소스
+### Task 8: 브라우저 기동, 파싱 헬퍼, 스카이스캐너 소스
 
 **Files:**
 - Create: `app/guam-watch/lib/browser.ts`
+- Create: `app/guam-watch/lib/parse.ts`
 - Create: `app/guam-watch/lib/sources/skyscanner.ts`
 - Create: `tests/guam-watch/fixtures/skyscanner.json`
 - Modify: `app/guam-watch/lib/sources/index.ts`
-- Test: `tests/guam-watch/sources-skyscanner.test.ts`
+- Test: `tests/guam-watch/parse.test.ts`, `tests/guam-watch/sources-skyscanner.test.ts`
 
 **Interfaces:**
 - Consumes: Task 1의 `Source`·`Quote`·`SearchQuery`, `PROFILE_DIR`. Task 2의 `kst`·`gumToKst`
-- Produces: `withBrowser<T>(fn: (ctx: BrowserContext) => Promise<T>): Promise<T>`, `humanPause(): Promise<void>`, `skyscannerSource: Source`, `parseSkyscanner(rows: RawRow[], q: SearchQuery): Quote[]`, `RawRow` 타입
+- Produces: `withBrowser<T>(fn: (ctx: BrowserContext) => Promise<T>): Promise<T>`, `humanPause(): Promise<void>` (`lib/browser.ts`); `parsePrice(text: string): number`, `parseStops(text: string): number`, `nextDay(date: string): string` (`lib/parse.ts`); `skyscannerSource: Source`, `parseSkyscanner(rows: RawRow[], q: SearchQuery): Quote[]`, `RawRow` 타입
+
+`lib/parse.ts`를 여기서 만든다. 세 브라우저 소스가 같은 문자열 파싱을 쓰고, 세 번째 소비자(Task 10)가 오는 게 확정이라 처음부터 한곳에 둔다.
 
 - [ ] **Step 1: 전용 프로필 준비 (사람이 하는 단계)**
 
@@ -1848,8 +1894,92 @@ export async function humanPause(minMs = 1_200, maxMs = 3_500): Promise<void> {
 ```
 
 `headless: false`인 이유는 헤드리스가 봇 탐지에 훨씬 잘 걸리기 때문이다. 작업 스케줄러로 돌릴 때는 창이 잠깐 떴다 사라진다.
+- [ ] **Step 3: 공통 파싱 헬퍼와 테스트 작성**
 
-- [ ] **Step 3: 화면 구조 캡처 (사람과 함께 하는 단계)**
+세 소스(스카이스캐너·트립닷컴·구글)가 모두 쓸 문자열 파싱을 먼저 한곳에 둔다.
+Task 9·10 은 여기서 가져다 쓴다.
+
+`app/guam-watch/lib/parse.ts`:
+
+```ts
+// 사이트 화면에서 읽은 문자열을 숫자·날짜로 바꾸는 헬퍼.
+// 세 브라우저 소스가 같은 형식을 쓰므로 여기 한곳에 둔다.
+
+/** "₩779,634" → 779634 */
+export function parsePrice(text: string): number {
+  return Number(text.replace(/[^0-9]/g, ""));
+}
+
+/** "직항" → 0, "경유 1회" → 1. 알 수 없으면 경유로 친다 */
+export function parseStops(text: string): number {
+  if (text.includes("직항")) return 0;
+  const n = text.match(/(\d+)/);
+  return n ? Number(n[1]) : 1;
+}
+
+/** "2027-02-23" 에 하루를 더한다. 다음날 도착 표기를 날짜로 바꿀 때 쓴다 */
+export function nextDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + 1));
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`;
+}
+```
+
+`tests/guam-watch/parse.test.ts`:
+
+```ts
+import { describe, expect, it } from "vitest";
+import { nextDay, parsePrice, parseStops } from "../../app/guam-watch/lib/parse";
+
+describe("parsePrice", () => {
+  it("원화 기호와 쉼표를 걷어낸다", () => {
+    expect(parsePrice("₩779,634")).toBe(779_634);
+  });
+
+  it("뒤에 붙은 말도 무시한다", () => {
+    expect(parsePrice("₩2,338,900 총 금액")).toBe(2_338_900);
+  });
+});
+
+describe("parseStops", () => {
+  it("직항은 0", () => {
+    expect(parseStops("직항")).toBe(0);
+  });
+
+  it("경유 1회는 1", () => {
+    expect(parseStops("경유 1회")).toBe(1);
+  });
+
+  it("경유 2회는 2", () => {
+    expect(parseStops("경유 2회")).toBe(2);
+  });
+
+  it("알 수 없으면 경유로 친다 — 직항이 아닌 걸 직항으로 보는 쪽이 더 위험하다", () => {
+    expect(parseStops("")).toBe(1);
+  });
+});
+
+describe("nextDay", () => {
+  it("하루를 더한다", () => {
+    expect(nextDay("2027-02-23")).toBe("2027-02-24");
+  });
+
+  it("달을 넘긴다", () => {
+    expect(nextDay("2027-02-28")).toBe("2027-03-01");
+  });
+
+  it("해를 넘긴다", () => {
+    expect(nextDay("2027-12-31")).toBe("2028-01-01");
+  });
+});
+```
+
+Run: `npx vitest run tests/guam-watch/parse.test.ts`
+Expected: PASS — 9건 전부
+
+
+- [ ] **Step 4: 화면 구조 캡처 (사람과 함께 하는 단계)**
 
 브라우저 도구로 스카이스캐너 결과 화면을 열어, 요금 한 건에서 아래 값을 어떤 선택자로 읽는지 확인한다.
 
@@ -1883,7 +2013,7 @@ export async function humanPause(minMs = 1_200, maxMs = 3_500): Promise<void> {
 ]
 ```
 
-- [ ] **Step 4: 실패하는 테스트 작성**
+- [ ] **Step 5: 실패하는 테스트 작성**
 
 `tests/guam-watch/sources-skyscanner.test.ts`:
 
@@ -1969,17 +2099,18 @@ describe("parseSkyscanner — 단위 변환", () => {
 });
 ```
 
-- [ ] **Step 5: 테스트 실패 확인**
+- [ ] **Step 6: 테스트 실패 확인**
 
 Run: `npx vitest run tests/guam-watch/sources-skyscanner.test.ts`
 Expected: FAIL — `Failed to resolve import ".../sources/skyscanner"`
 
-- [ ] **Step 6: 구현**
+- [ ] **Step 7: 구현**
 
 `app/guam-watch/lib/sources/skyscanner.ts`. `SELECTORS`의 빈 값은 Step 3에서 확인한 실제 선택자로 채운다.
 
 ```ts
 import { humanPause, withBrowser } from "../browser";
+import { nextDay, parsePrice, parseStops } from "../parse";
 import { gumToKst, kst } from "../time";
 import type { Quote, SearchQuery, Source } from "../types";
 
@@ -2026,26 +2157,6 @@ function searchUrl(q: SearchQuery): string {
     `${q.from.toLowerCase()}/${q.to.toLowerCase()}/${d(q.departDate)}/${d(q.returnDate)}/` +
     `?adults=${q.adults}&children=${q.children}&preferdirects=${q.nonstopOnly}`
   );
-}
-
-/** "₩779,634" → 779634 */
-function parsePrice(text: string): number {
-  return Number(text.replace(/[^0-9]/g, ""));
-}
-
-/** "직항" → 0, "경유 1회" → 1 */
-function parseStops(text: string): number {
-  if (text.includes("직항")) return 0;
-  const n = text.match(/(\d+)/);
-  return n ? Number(n[1]) : 1;
-}
-
-/** "2027-02-23" 에 하루를 더한다 */
-function nextDay(date: string): string {
-  const [y, m, d] = date.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + 1));
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`;
 }
 
 /**
@@ -2124,12 +2235,12 @@ export const skyscannerSource: Source = {
 
 `$$eval` 안에서는 바깥 함수를 쓸 수 없다. `text` 헬퍼를 콜백 안에 인라인으로 넣어야 한다 — Step 7에서 실제로 돌려보면 바로 드러난다.
 
-- [ ] **Step 7: 테스트 통과 확인**
+- [ ] **Step 8: 테스트 통과 확인**
 
 Run: `npx vitest run tests/guam-watch/sources-skyscanner.test.ts`
 Expected: PASS — 9건 전부
 
-- [ ] **Step 8: 소스 목록에 등록하고 실제로 돌려 확인**
+- [ ] **Step 9: 소스 목록에 등록하고 실제로 돌려 확인**
 
 `app/guam-watch/lib/sources/index.ts`의 `sources` 배열에 `skyscannerSource`를 더한다.
 
@@ -2138,11 +2249,11 @@ Expected: Chrome 창이 뜨고 스카이스캐너 결과를 읽은 뒤 `skyscann
 
 실패하면 둘 중 하나다 — 선택자가 안 맞거나(결과 0건), 봇 차단이다(캡차 화면). 캡차면 Step 1의 프로필 준비를 다시 하고, 그래도 계속되면 이 소스는 빼고 간다.
 
-- [ ] **Step 9: 커밋**
+- [ ] **Step 10: 커밋**
 
 ```bash
-git add app/guam-watch/lib/browser.ts app/guam-watch/lib/sources/skyscanner.ts app/guam-watch/lib/sources/index.ts tests/guam-watch/fixtures/skyscanner.json tests/guam-watch/sources-skyscanner.test.ts
-git commit -m "guam-watch: Chrome 기동과 스카이스캐너 소스"
+git add app/guam-watch/lib/browser.ts app/guam-watch/lib/parse.ts app/guam-watch/lib/sources/skyscanner.ts app/guam-watch/lib/sources/index.ts tests/guam-watch/fixtures/skyscanner.json tests/guam-watch/parse.test.ts tests/guam-watch/sources-skyscanner.test.ts
+git commit -m "guam-watch: Chrome 기동, 파싱 헬퍼, 스카이스캐너 소스"
 ```
 
 ---
@@ -2156,7 +2267,7 @@ git commit -m "guam-watch: Chrome 기동과 스카이스캐너 소스"
 - Test: `tests/guam-watch/sources-trip.test.ts`
 
 **Interfaces:**
-- Consumes: Task 8의 `withBrowser`·`humanPause`. Task 2의 `kst`·`gumToKst`
+- Consumes: Task 8의 `withBrowser`·`humanPause` 와 `parsePrice`·`parseStops`·`nextDay`. Task 2의 `kst`·`gumToKst`
 - Produces: `tripSource: Source`, `parseTrip(rows: TripRow[], q: SearchQuery): Quote[]`, `TripRow` 타입
 
 트립닷컴은 **총액으로 표시하는지 1인당으로 표시하는지가 스카이스캐너와 다를 수 있다.** Step 1에서 반드시 확인한다. 여기를 틀리면 3배 차이 나는 값이 조용히 기록된다.
@@ -2249,7 +2360,7 @@ const PRICE_MULTIPLIER_PAX = false; // 총액 표시면 false, 1인당 표시면
 
 조회 주소는 Step 1에서 확인한 쿼리 파라미터로 만든다. 트립닷컴은 `dcity`/`acity`/`ddate`/`rdate`/`class`/`quantity` 계열을 쓴다.
 
-`parsePrice`·`parseStops`·`nextDay`는 `skyscanner.ts`와 같은 구현이다. 세 번째 소스를 만들 때(Task 10) 셋 다 같으면 `lib/parse.ts`로 뽑아내고 세 파일이 함께 쓰게 고친다 — 두 번까지는 중복을 둔다.
+`parsePrice`·`parseStops`·`nextDay`는 **다시 만들지 말고** `lib/parse.ts`에서 가져다 쓴다 (`import { nextDay, parsePrice, parseStops } from "../parse";`). Task 8이 거기 만들어 뒀다.
 
 - [ ] **Step 5: 테스트 통과 확인**
 
@@ -2272,84 +2383,19 @@ git commit -m "guam-watch: 트립닷컴 소스"
 
 ---
 
-### Task 10: 구글 항공권 소스와 파싱 공통화
+### Task 10: 구글 항공권 소스
 
 **Files:**
 - Create: `app/guam-watch/lib/sources/google.ts`
-- Create: `app/guam-watch/lib/parse.ts`
 - Create: `tests/guam-watch/fixtures/google.json`
-- Modify: `app/guam-watch/lib/sources/skyscanner.ts`, `app/guam-watch/lib/sources/trip.ts`, `app/guam-watch/lib/sources/index.ts`
-- Test: `tests/guam-watch/sources-google.test.ts`, `tests/guam-watch/parse.test.ts`
+- Modify: `app/guam-watch/lib/sources/index.ts`
+- Test: `tests/guam-watch/sources-google.test.ts`
 
 **Interfaces:**
-- Consumes: Task 8의 `withBrowser`·`humanPause`. Task 2의 `kst`·`gumToKst`
-- Produces: `parsePrice(text: string): number`, `parseStops(text: string): number`, `nextDay(date: string): string` (`lib/parse.ts`), `googleSource: Source`, `parseGoogle(rows: GoogleRow[], q: SearchQuery): Quote[]`, `GoogleRow` 타입
+- Consumes: Task 8의 `withBrowser`·`humanPause` 와 `parsePrice`·`parseStops`·`nextDay`. Task 2의 `kst`·`gumToKst`
+- Produces: `googleSource: Source`, `parseGoogle(rows: GoogleRow[], q: SearchQuery): Quote[]`, `GoogleRow` 타입
 
-- [ ] **Step 1: 공통 파싱 헬퍼 뽑아내기**
-
-세 번째 소스가 같은 헬퍼를 또 쓴다. 이제 뽑는다.
-
-`app/guam-watch/lib/parse.ts`를 만들고, `skyscanner.ts`의 `parsePrice`·`parseStops`·`nextDay` 세 함수를 **그대로 옮긴다**(본문은 Task 8 Step 6에 있다). 각 함수에 `export`를 붙인다.
-
-`skyscanner.ts`와 `trip.ts`에서 그 세 함수의 정의를 지우고 `import { nextDay, parsePrice, parseStops } from "../parse";`로 바꾼다.
-
-- [ ] **Step 2: 헬퍼 테스트 작성**
-
-`tests/guam-watch/parse.test.ts`:
-
-```ts
-import { describe, expect, it } from "vitest";
-import { nextDay, parsePrice, parseStops } from "../../app/guam-watch/lib/parse";
-
-describe("parsePrice", () => {
-  it("원화 기호와 쉼표를 걷어낸다", () => {
-    expect(parsePrice("₩779,634")).toBe(779_634);
-  });
-
-  it("뒤에 붙은 말도 무시한다", () => {
-    expect(parsePrice("₩2,338,900 총 금액")).toBe(2_338_900);
-  });
-});
-
-describe("parseStops", () => {
-  it("직항은 0", () => {
-    expect(parseStops("직항")).toBe(0);
-  });
-
-  it("경유 1회는 1", () => {
-    expect(parseStops("경유 1회")).toBe(1);
-  });
-
-  it("경유 2회는 2", () => {
-    expect(parseStops("경유 2회")).toBe(2);
-  });
-
-  it("알 수 없으면 경유로 친다 — 직항이 아닌 걸 직항으로 보는 쪽이 더 위험하다", () => {
-    expect(parseStops("")).toBe(1);
-  });
-});
-
-describe("nextDay", () => {
-  it("하루를 더한다", () => {
-    expect(nextDay("2027-02-23")).toBe("2027-02-24");
-  });
-
-  it("달을 넘긴다", () => {
-    expect(nextDay("2027-02-28")).toBe("2027-03-01");
-  });
-
-  it("해를 넘긴다", () => {
-    expect(nextDay("2027-12-31")).toBe("2028-01-01");
-  });
-});
-```
-
-- [ ] **Step 3: 기존 테스트가 안 깨졌는지 확인**
-
-Run: `npx vitest run tests/guam-watch/`
-Expected: 전부 PASS. `parse.test.ts` 9건이 새로 붙고, 스카이스캐너·트립 테스트는 그대로 통과한다.
-
-- [ ] **Step 4: 구글 항공권 화면 캡처 (사람과 함께 하는 단계)**
+- [ ] **Step 1: 구글 항공권 화면 캡처 (사람과 함께 하는 단계)**
 
 ```
 1. tabs_create_mcp 로 아래 주소를 연다
@@ -2364,16 +2410,16 @@ Expected: 전부 PASS. `parse.test.ts` 9건이 새로 붙고, 스카이스캐너
 
 카드 5건을 `tests/guam-watch/fixtures/google.json`에 `GoogleRow[]` 모양으로 저장한다.
 
-- [ ] **Step 5: 실패하는 테스트 작성**
+- [ ] **Step 2: 실패하는 테스트 작성**
 
 `tests/guam-watch/sources-google.test.ts`. `sources-trip.test.ts`와 같은 검증 다섯 가지를 `parseGoogle`·`GoogleRow`·`"google"`로 바꿔 쓴다 — 건수, source 이름, 총액 범위(150만~800만), ISO 모양, 직항 비행시간 3.5~5시간.
 
-- [ ] **Step 6: 테스트 실패 확인**
+- [ ] **Step 3: 테스트 실패 확인**
 
 Run: `npx vitest run tests/guam-watch/sources-google.test.ts`
 Expected: FAIL — `Failed to resolve import ".../sources/google"`
 
-- [ ] **Step 7: 구현**
+- [ ] **Step 4: 구현**
 
 `app/guam-watch/lib/sources/google.ts`. 구조는 `trip.ts`와 같다. 주소만 Step 4에서 얻은 `tfs` 값을 쓴다.
 
@@ -2386,12 +2432,12 @@ function searchUrl(): string {
 }
 ```
 
-- [ ] **Step 8: 테스트 통과 확인**
+- [ ] **Step 5: 테스트 통과 확인**
 
 Run: `npx vitest run tests/guam-watch/sources-google.test.ts`
 Expected: PASS — 5건 전부
 
-- [ ] **Step 9: 소스 목록 완성하고 넷 다 돌려 확인**
+- [ ] **Step 6: 소스 목록 완성하고 넷 다 돌려 확인**
 
 `app/guam-watch/lib/sources/index.ts`:
 
@@ -2410,16 +2456,16 @@ export function allSources(): Source[] {
 Run: `npm run guam:now`
 Expected: 네 소스 로그가 모두 찍히고, 사이트별 최저가가 비슷한 자릿수다. 한두 곳이 실패해도 나머지로 진행된다.
 
-- [ ] **Step 10: 전체 테스트와 타입 검사**
+- [ ] **Step 7: 전체 테스트와 타입 검사**
 
 Run: `npm test && npx tsc --noEmit`
 Expected: 전부 PASS, 타입 오류 없음
 
-- [ ] **Step 11: 커밋**
+- [ ] **Step 8: 커밋**
 
 ```bash
-git add app/guam-watch/lib/parse.ts app/guam-watch/lib/sources/ tests/guam-watch/
-git commit -m "guam-watch: 구글 항공권 소스와 파싱 헬퍼 공통화"
+git add app/guam-watch/lib/sources/google.ts app/guam-watch/lib/sources/index.ts tests/guam-watch/fixtures/google.json tests/guam-watch/sources-google.test.ts
+git commit -m "guam-watch: 구글 항공권 소스"
 ```
 
 ---
@@ -2901,7 +2947,7 @@ git commit -m "guam-watch: 작업 스케줄러 등록과 운영 안내"
 
 Task 7~10의 선택자·엔드포인트·`tfs`는 빈 값으로 두고 **캡처 단계에서 채운다**고 명시했다. 추측으로 쓸 수 없는 값이라 의도적으로 비워 둔 것이고, 각 작업의 Step 1이 그걸 얻는 구체적 절차다. 나머지 코드는 전부 실제 본문이다.
 
-Task 9·10의 일부는 "`skyscanner.ts`와 같은 구조"로 적었다. 참조할 본문이 같은 문서 Task 8 Step 6에 전부 있고, 다른 점 세 가지를 따로 적었다.
+Task 9·10의 일부는 "`skyscanner.ts`와 같은 구조"로 적었다. 참조할 본문이 같은 문서 Task 8 Step 7에 전부 있고, 다른 점 세 가지를 따로 적었다. 공통 헬퍼는 복제가 아니라 `lib/parse.ts` import 로 지시했다.
 
 **3. 타입 일관성 점검**
 
@@ -2912,7 +2958,7 @@ Task 9·10의 일부는 "`skyscanner.ts`와 같은 구조"로 적었다. 참조�
 - `buildSubject`·`buildBody`·`buildBrokenSubject`·`buildBrokenBody`·`sendMail`·`MailArgs` — Task 5 정의, Task 6 사용
 - `RunDeps`·`runCheck`·`collect` — Task 6 정의, `scripts/guam-check.ts` 사용
 - `withBrowser`·`humanPause` — Task 8 정의, Task 9·10 사용
-- `parsePrice`·`parseStops`·`nextDay` — Task 8에서 `skyscanner.ts` 안에 두고, Task 10 Step 1에서 `lib/parse.ts`로 옮김. Task 9가 그 전까지 자기 사본을 쓰는 것은 의도된 중복이며 Task 10이 정리한다
+- `parsePrice`·`parseStops`·`nextDay` — Task 8 Step 3에서 `lib/parse.ts`로 정의, Task 8·9·10의 세 소스가 모두 거기서 가져다 씀 (중복 사본 없음)
 - `allSources` — Task 6에서 빈 배열로 만들고 Task 7·8·9·10이 한 개씩 추가
 - `summarize`·`DaySummary` — Task 11 정의, 같은 작업의 페이지가 사용
 
