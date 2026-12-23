@@ -181,4 +181,57 @@ describe("runCheck — 조회가 깨졌을 때", () => {
     expect(saved[0].brokenNotifiedAt).toBeUndefined();
     expect(saved[0].consecutiveTotalFailures).toBe(0);
   });
+
+  it("깨짐 경고 메일 발송이 실패해도 기록은 남기고 brokenNotifiedAt 은 찍지 않는다", async () => {
+    const { d, saved } = deps({
+      sources: allBroken,
+      readHistory: () => historyWithFailures(2),
+      sendMail: async () => {
+        throw new Error("EAUTH");
+      },
+    });
+    await expect(runCheck(d)).rejects.toThrow("EAUTH");
+    expect(saved).toHaveLength(1);
+    expect(saved[0].runs).toHaveLength(1);
+    expect(saved[0].brokenNotifiedAt).toBeUndefined();
+    // consecutiveTotalFailures 는 메일과 무관하게 조회 실패 자체로 올라간다
+    expect(saved[0].consecutiveTotalFailures).toBe(3);
+  });
+});
+
+describe("runCheck — 가격 메일 발송 실패", () => {
+  it("메일이 실패해도 기록은 남기되 lowest 는 갱신하지 않는다", async () => {
+    const prior = recordRun(emptyHistory(), {
+      at: "2026-12-22T21:30:00+09:00",
+      best: quote("naver", 2_410_000),
+      perSource: {},
+      failures: [],
+      attempted: 1,
+    });
+    const { d, saved } = deps({
+      readHistory: () => prior,
+      sendMail: async () => {
+        throw new Error("EAUTH");
+      },
+    });
+    await expect(runCheck(d)).rejects.toThrow("EAUTH");
+    // run 은 기록됐다 — 가격이 발견된 사실 자체는 잃어버리지 않는다
+    expect(saved).toHaveLength(1);
+    expect(saved[0].runs).toHaveLength(2);
+    expect(saved[0].runs[1].best?.totalPrice).toBe(2_338_900);
+    // 하지만 메일이 안 갔으므로 역대 최저가는 그대로다 — 다음 실행이 다시 "신기록"으로 재시도한다
+    expect(saved[0].lowest?.quote.totalPrice).toBe(2_410_000);
+  });
+
+  it("첫 실행에서 메일이 실패해도 lowest 는 null 로 남는다", async () => {
+    const { d, saved } = deps({
+      sendMail: async () => {
+        throw new Error("EAUTH");
+      },
+    });
+    await expect(runCheck(d)).rejects.toThrow("EAUTH");
+    expect(saved).toHaveLength(1);
+    expect(saved[0].runs).toHaveLength(1);
+    expect(saved[0].lowest).toBeNull();
+  });
 });

@@ -11,6 +11,34 @@
       },
       "failures": [],
       "attempted": 0
+    },
+    {
+      "at": "2026-12-23T12:28:37+09:00",
+      "best": {
+        "source": "naver",
+        "totalPrice": 2316900,
+        "outbound": {
+          "carrier": "대한항공",
+          "departAt": "2027-02-23T09:50:00+09:00",
+          "arriveAt": "2027-02-23T14:05:00+09:00",
+          "stops": 0
+        },
+        "inbound": {
+          "carrier": "대한항공",
+          "departAt": "2027-02-28T15:50:00+09:00",
+          "arriveAt": "2027-02-28T20:40:00+09:00",
+          "stops": 0
+        },
+        "deepLink": "https://flight.naver.com/flights/international/ICN-GUM-20270223/GUM-ICN-20270228?adult=2&child=1&infant=0&fareType=Y"
+      },
+      "perSource": {
+        "naver": 2316900,
+        "skyscanner": null,
+        "trip": null,
+        "google": null
+      },
+      "failures": [],
+      "attempted": 1
     }
   ],
   "lowest": null,
