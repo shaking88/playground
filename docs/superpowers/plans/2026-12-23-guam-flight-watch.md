@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 2027-02-23~28 인천–괌 왕복 직항 최저가를 네 사이트에서 하루 두 번 조회해, 역대 최저가가 갱신됐을 때만 메일로 알린다.
+**Goal:** 2027-02-23~28 인천–괌 왕복 직항 최저가를 다섯 사이트에서 하루 한 번 조회해, 역대 최저가가 갱신됐을 때만 메일로 알린다.
 
-**Architecture:** 네 소스가 `fetchQuotes(query) → Quote[]` 하나만 내놓는 공통 인터페이스 뒤에 있다. 거르기·최저가 판정·기록·메일은 소스를 모르는 순수 모듈이고, `runCheck(deps)`가 이들을 엮는다. 의존성을 전부 주입받으므로 네트워크 없이 전체 흐름을 테스트한다.
+**Architecture:** 다섯 소스가 `fetchQuotes(query) → Quote[]` 하나만 내놓는 공통 인터페이스 뒤에 있다. 거르기·최저가 판정·기록·메일은 소스를 모르는 순수 모듈이고, `runCheck(deps)`가 이들을 엮는다. 의존성을 전부 주입받으므로 네트워크 없이 전체 흐름을 테스트한다.
 
 **Tech Stack:** TypeScript, Next.js 16 (기존 레포), Playwright (실제 Chrome 조종), nodemailer (Gmail SMTP), tsx (스크립트 실행), vitest (테스트)
 
@@ -19,6 +19,8 @@
 - 가격은 3인 총액, 세금·수수료 포함, KRW 정수
 - 감시 종료일 `2027-02-08` — 지나면 아무것도 안 하고 종료
 - 수신 메일 `sh.kim@suprema.co.kr`
+- 수집 소스는 **다섯**: 네이버 항공권(API) · 스카이스캐너 · 트립닷컴 · 구글 항공권 · 대한항공(브라우저)
+- 조회는 **하루 한 번** (KST 09:30, 스크립트 안에서 0~20분 무작위 지연)
 - 테스트는 `tests/guam-watch/`, 실제 네트워크 호출 금지
 - 주석·커밋 메시지는 한국어 (레포 관례)
 - 기존 테스트가 깨지지 않아야 한다: `npm test`
@@ -42,6 +44,7 @@
 | `app/guam-watch/lib/sources/skyscanner.ts` | 스카이스캐너 (브라우저) |
 | `app/guam-watch/lib/sources/trip.ts` | 트립닷컴 (브라우저) |
 | `app/guam-watch/lib/sources/google.ts` | 구글 항공권 (브라우저) |
+| `app/guam-watch/lib/sources/koreanair.ts` | 대한항공 직판 (브라우저) |
 | `app/guam-watch/lib/sources/index.ts` | 소스 목록 |
 | `app/guam-watch/page.tsx` | 가격 추이 보기 |
 | `scripts/guam-check.ts` | 실행 진입점. 실제 의존성을 모아 `runCheck` 호출 |
@@ -49,7 +52,9 @@
 
 스펙에 없던 `run.ts`를 추가했다. 흐름을 `scripts/`에 두면 네트워크 없이 테스트할 수 없어서, 의존성을 주입받는 함수로 떼어냈다. `scripts/guam-check.ts`는 실제 구현을 꽂아주기만 하는 얇은 층이 된다.
 
-**작업 순서의 핵심:** Task 5에서 가짜 소스로 전체 흐름을 먼저 완성한다. 그래야 Task 6~9의 실제 소스를 하나씩 꽂아 넣을 때, 깨지면 그 소스 문제임이 분명해진다.
+**작업 순서의 핵심:** Task 6에서 가짜 소스로 전체 흐름을 먼저 완성한다. 그래야 Task 7~10·12의 실제 소스를 하나씩 꽂아 넣을 때, 깨지면 그 소스 문제임이 분명해진다.
+
+**대한항공(Task 12)이 뒤에 있는 이유:** 다섯 번째 소스를 넣으면 `SourceName` 유니온이 커지고, 그걸 `Record<SourceName, …>` 로 쓰는 곳(`mail.ts`·`filter.test.ts`)이 전부 컴파일 에러로 드러난다. 그래서 소스 넷이 자리를 잡은 뒤 한 번에 확장하는 게 안전하다 — 타입 검사기가 빠뜨린 곳을 잡아준다. 다만 `filter.ts` 의 `ALL_SOURCES` 배열은 컴파일 에러가 안 나고 조용히 빠지므로 Task 12 가 반드시 직접 챙겨야 한다.
 
 ---
 
@@ -2529,7 +2534,7 @@ describe("summarize", () => {
     expect(summarize(emptyHistory())).toEqual([]);
   });
 
-  it("하루에 두 번 돈 것을 하루로 묶고 그날 최저가를 남긴다", () => {
+  it("같은 날 여러 번 돈 것을 하루로 묶고 그날 최저가를 남긴다", () => {
     const out = summarize(
       withRuns(
         ["2026-12-23T09:30:00+09:00", 2_400_000],
@@ -2584,7 +2589,7 @@ export interface DaySummary {
   emptyRuns: number;
 }
 
-/** 실행 기록을 날짜별로 묶는다. 하루 두 번 돌므로 그대로 보면 읽기 어렵다 */
+/** 실행 기록을 날짜별로 묶는다. 손으로 돌린 회차가 섞이면 하루에 여러 건이 된다 */
 export function summarize(h: History): DaySummary[] {
   const byDate = new Map<string, DaySummary>();
 
@@ -2770,15 +2775,207 @@ git commit -m "guam-watch: 가격 추이 보기 페이지"
 ```
 
 ---
+### Task 12: 대한항공 소스 (다섯 번째 소스)
 
-### Task 12: 작업 스케줄러 등록
+대한항공 직판을 다섯 번째 소스로 넣는다. 이 작업은 스크래퍼 하나를 더하는 데서
+끝나지 않는다 — `SourceName` 유니온이 커지면서 그 타입을 쓰는 곳이 전부 영향을
+받는다. 그게 이 작업을 소스 넷이 자리를 잡은 뒤에 두는 이유다.
+
+**Files:**
+- Modify: `app/guam-watch/lib/types.ts` (`SourceName` 에 `"koreanair"` 추가)
+- Modify: `app/guam-watch/lib/filter.ts` (`ALL_SOURCES` 배열에 추가)
+- Modify: `app/guam-watch/lib/mail.ts` (`SOURCE_LABEL` 에 추가)
+- Modify: `app/guam-watch/page.tsx` (`SOURCE_LABEL` 에 추가)
+- Modify: `app/guam-watch/lib/sources/index.ts`
+- Create: `app/guam-watch/lib/sources/koreanair.ts`
+- Create: `tests/guam-watch/fixtures/koreanair.json`
+- Modify: `tests/guam-watch/filter.test.ts` (`Record<SourceName, …>` 리터럴에 추가)
+- Test: `tests/guam-watch/sources-koreanair.test.ts`
+
+**Interfaces:**
+- Consumes: Task 8의 `withBrowser`·`humanPause` 와 `parsePrice`·`parseStops`·`nextDay`. Task 2의 `kst`·`gumToKst`
+- Produces: `koreanairSource: Source`, `parseKoreanair(rows: KoreanairRow[], q: SearchQuery): Quote[]`, `KoreanairRow` 타입
+
+**이 사이트가 다섯 중 가장 어렵다.** 예약 화면이 단계별 SPA라 조회 조건을 주소
+하나로 넘기기 어려울 수 있고, 봇 차단도 센 편이다. Step 1에서 그게 가능한지부터
+판정한다 — 안 되면 이 소스는 빼고 간다(나머지 넷은 그대로 돈다). 대한항공 직판은
+KE 편만 보여주므로 네이버·스카이스캐너와 결과가 겹친다. 값어치는 "직판 특가가
+따로 있을 때"뿐이니, 어렵다고 판단되면 무리하게 붙들지 말고 보고하라.
+
+- [ ] **Step 1: 타입과 목록 먼저 확장하고, 컴파일러가 빠뜨린 곳을 찾게 한다**
+
+`app/guam-watch/lib/types.ts` 의 유니온에 한 항목을 더한다.
+
+```ts
+export type SourceName = "naver" | "skyscanner" | "trip" | "google" | "koreanair";
+```
+
+그리고 바로 `npx tsc --noEmit` 을 돌린다. `Record<SourceName, …>` 를 쓰는 자리가
+전부 에러로 드러난다 — 그 목록이 이 단계에서 고쳐야 할 파일 목록이다.
+
+세 곳을 고친다.
+
+`app/guam-watch/lib/filter.ts` — **컴파일 에러가 나지 않는 유일한 곳이라 제일
+위험하다.** 배열에서 빠지면 `cheapestBySource` 결과에 대한항공 칸이 조용히 사라진다.
+
+```ts
+const ALL_SOURCES: SourceName[] = ["naver", "skyscanner", "trip", "google", "koreanair"];
+```
+
+`app/guam-watch/lib/mail.ts` — 메일 본문의 사이트별 비교 표에 쓰인다.
+
+```ts
+const SOURCE_LABEL: Record<SourceName, string> = {
+  naver: "네이버 항공권",
+  skyscanner: "스카이스캐너",
+  trip: "트립닷컴",
+  google: "구글 항공권",
+  koreanair: "대한항공",
+};
+```
+
+`app/guam-watch/page.tsx` — 가격 추이 화면의 마지막 조회 목록에 쓰인다.
+(여기는 `Record<string, string>` 이라 컴파일 에러가 안 난다. 직접 챙긴다.)
+
+```ts
+const SOURCE_LABEL: Record<string, string> = {
+  naver: "네이버",
+  skyscanner: "스카이스캐너",
+  trip: "트립닷컴",
+  google: "구글",
+  koreanair: "대한항공",
+};
+```
+
+`tests/guam-watch/filter.test.ts` 의 `cheapestBySource` 테스트에 있는
+`const expected: Record<SourceName, number | null>` 리터럴에도 `koreanair: null` 을
+더한다. 이건 컴파일 에러로 드러난다.
+
+- [ ] **Step 2: 확장이 깨뜨린 게 없는지 확인**
+
+Run: `npx tsc --noEmit && npm test`
+Expected: 타입 오류 없음, 기존 테스트 전부 PASS. 이 시점에서 기능은 아직 넷이지만
+다섯 번째 자리가 모든 표와 타입에 열려 있다.
+
+- [ ] **Step 3: 커밋 (스크래퍼와 분리한다)**
+
+```bash
+git add app/guam-watch/lib/types.ts app/guam-watch/lib/filter.ts app/guam-watch/lib/mail.ts app/guam-watch/page.tsx app/guam-watch/lib/sources/index.ts tests/guam-watch/filter.test.ts
+git commit -m "guam-watch: 다섯 번째 소스 자리를 타입과 표에 열어둠"
+```
+
+소스 목록(`sources/index.ts`)은 아직 건드리지 않아도 되지만, 위 커밋에 포함해도
+된다 — 다음 단계에서 바로 등록한다.
+
+- [ ] **Step 4: 화면 구조 캡처 (사람과 함께 하는 단계)**
+
+```
+1. tabs_create_mcp 로 https://www.koreanair.com/?hl=ko 를 연다
+2. 왕복 / 인천–괌 / 2027-02-23 · 2027-02-28 / 성인2 소아1 / 직항 으로 조회한다
+3. 조회 결과가 주소를 바꾸는지 확인한다 — 바뀌면 그 주소를 쓰고,
+   안 바뀌면 화면을 단계별로 조작해야 한다 (어느 쪽인지 보고에 남긴다)
+4. read_page 로 결과 목록 구조를 본다
+5. javascript_tool 로 선택자를 시험한다
+6. **표시 금액이 1인당인지 총액인지 확인한다** — 성인2 소아1 조회이므로,
+   스카이스캐너 단가(₩779,634)의 1배인지 3배인지로도 가늠된다
+7. 로그인을 요구하거나 캡차가 뜨면 거기서 멈추고 보고한다
+```
+
+카드 5건을 `tests/guam-watch/fixtures/koreanair.json` 에 `KoreanairRow[]` 모양으로
+저장한다. 대한항공은 KE 편만 나오므로 항공사 이름은 늘 "대한항공" 이다.
+
+- [ ] **Step 5: 실패하는 테스트 작성**
+
+`tests/guam-watch/sources-koreanair.test.ts`. `tests/guam-watch/sources-trip.test.ts`
+와 같은 검증 다섯 가지를 `parseKoreanair`·`KoreanairRow`·`"koreanair"` 로 바꿔
+쓴다 — 건수, source 이름, 총액 범위(150만~800만), ISO 모양, 직항 비행시간
+3.5~5시간. 여기에 한 가지를 더한다.
+
+```ts
+it("항공사는 늘 대한항공이다 — 직판이라 KE 편만 나온다", () => {
+  const quotes = parseKoreanair(rows, QUERY);
+  expect(quotes.every((q) => q.outbound.carrier === "대한항공")).toBe(true);
+  expect(quotes.every((q) => q.inbound.carrier === "대한항공")).toBe(true);
+});
+```
+
+- [ ] **Step 6: 테스트 실패 확인**
+
+Run: `npx vitest run tests/guam-watch/sources-koreanair.test.ts`
+Expected: FAIL — `Failed to resolve import ".../sources/koreanair"`
+
+- [ ] **Step 7: 구현**
+
+`app/guam-watch/lib/sources/koreanair.ts`. 구조는 `app/guam-watch/lib/sources/trip.ts`
+와 같다 — `KoreanairRow` 타입, `SELECTORS`, 조회 주소, `parseKoreanair`, `scrape`,
+`koreanairSource`. 두 가지가 다르다.
+
+```ts
+/** Step 4 에서 확인한 결과. 총액 표시면 false, 1인당 표시면 true */
+const PRICE_MULTIPLIER_PAX = false;
+
+/** 대한항공 직판은 KE 편만 나온다 */
+const CARRIER = "대한항공";
+```
+
+`parsePrice`·`parseStops`·`nextDay` 는 **다시 만들지 말고** `lib/parse.ts` 에서
+가져다 쓴다 (`import { nextDay, parsePrice, parseStops } from "../parse";`).
+
+Step 4에서 주소로 조회 조건을 넘길 수 없다고 판정됐으면, `scrape` 안에서 화면을
+단계별로 조작한다. 조작 사이에는 반드시 `humanPause()` 를 끼운다.
+
+- [ ] **Step 8: 테스트 통과 확인**
+
+Run: `npx vitest run tests/guam-watch/sources-koreanair.test.ts`
+Expected: PASS — 6건 전부
+
+- [ ] **Step 9: 소스 목록에 등록하고 다섯 다 돌려 확인**
+
+`app/guam-watch/lib/sources/index.ts`:
+
+```ts
+import type { Source } from "../types";
+import { googleSource } from "./google";
+import { koreanairSource } from "./koreanair";
+import { naverSource } from "./naver";
+import { skyscannerSource } from "./skyscanner";
+import { tripSource } from "./trip";
+
+export function allSources(): Source[] {
+  return shuffle([naverSource, skyscannerSource, tripSource, googleSource, koreanairSource]);
+}
+```
+
+`shuffle` 은 그대로 둔다.
+
+Run: `npm run guam:now`
+Expected: 다섯 소스 로그가 모두 찍히고, 메일 본문의 사이트별 표에 대한항공 줄이
+있다. 대한항공 값이 다른 넷과 비슷한 자릿수인지 확인한다 — 3배 차이면
+`PRICE_MULTIPLIER_PAX` 가 틀린 것이다.
+
+- [ ] **Step 10: 전체 테스트와 빌드**
+
+Run: `npm test && npx tsc --noEmit && npm run build`
+Expected: 전부 PASS, 타입 오류 없음, 빌드 성공
+
+- [ ] **Step 11: 커밋**
+
+```bash
+git add app/guam-watch/lib/sources/koreanair.ts app/guam-watch/lib/sources/index.ts tests/guam-watch/fixtures/koreanair.json tests/guam-watch/sources-koreanair.test.ts
+git commit -m "guam-watch: 대한항공 직판 소스"
+```
+
+---
+
+
+### Task 13: 작업 스케줄러 등록
 
 **Files:**
 - Create: `scripts/guam-register-task.ps1`
 - Create: `app/guam-watch/README.md`
 
 **Interfaces:**
-- Consumes: Task 6의 `npm run guam:check`
+- Consumes: Task 6의 `npm run guam:check`, Task 12 까지의 다섯 소스
 - Produces: 등록 스크립트. 코드가 아니므로 소비자 없음
 
 - [ ] **Step 1: 등록 스크립트 작성**
@@ -2787,7 +2984,7 @@ git commit -m "guam-watch: 가격 추이 보기 페이지"
 
 ```powershell
 # 괌 항공권 감시를 Windows 작업 스케줄러에 등록한다.
-# 하루 두 번(09:30, 21:30) 돌고, 스크립트 안에서 0~20분 무작위로 더 늦춘다.
+# 하루 한 번(09:30) 돌고, 스크립트 안에서 0~20분 무작위로 더 늦춘다.
 # 관리자 권한 없이 현재 사용자 작업으로 등록된다.
 
 $repo = "C:\Users\sh.kim\playground"
@@ -2798,10 +2995,8 @@ $npm = (Get-Command npm.cmd).Source
 
 $action = New-ScheduledTaskAction -Execute $npm -Argument "run guam:check" -WorkingDirectory $repo
 
-$triggers = @(
-  (New-ScheduledTaskTrigger -Daily -At 09:30),
-  (New-ScheduledTaskTrigger -Daily -At 21:30)
-)
+# 하루 한 번. 스크립트 안의 0~20분 무작위 지연 때문에 실제 조회 시각은 매번 다르다
+$trigger = New-ScheduledTaskTrigger -Daily -At 09:30
 
 # PC 가 꺼져 있어 놓친 회차는 켜진 뒤에 한 번 돈다.
 # 실행이 1시간 넘게 걸리면 끊는다 — 브라우저가 멈춰 매달리는 걸 막는다.
@@ -2815,9 +3010,9 @@ $settings = New-ScheduledTaskSettingsSet `
 Register-ScheduledTask `
   -TaskName $taskName `
   -Action $action `
-  -Trigger $triggers `
+  -Trigger $trigger `
   -Settings $settings `
-  -Description "인천-괌 왕복 직항 최저가를 하루 두 번 조회해 역대 최저가 갱신 시 메일 발송" `
+  -Description "인천-괌 왕복 직항 최저가를 하루 한 번 조회해 역대 최저가 갱신 시 메일 발송" `
   -Force
 
 Write-Output "등록했습니다. 확인: Get-ScheduledTask -TaskName $taskName"
@@ -2855,7 +3050,7 @@ Expected: `LastTaskResult` 가 `0`. 이 경로로 돌 때도 `.env.local`을 읽
 ````markdown
 # 괌 항공권 최저가 감시
 
-인천–괌 왕복 직항 최저가를 하루 두 번 조회해, 지금까지 본 것 중 제일 쌀 때만
+인천–괌 왕복 직항 최저가를 하루 한 번 조회해, 지금까지 본 것 중 제일 쌀 때만
 메일로 알린다.
 
 - 설계: `docs/superpowers/specs/2026-12-23-guam-flight-watch-design.md`
@@ -2925,7 +3120,8 @@ git commit -m "guam-watch: 작업 스케줄러 등록과 운영 안내"
 | 직항·시간대 조건 | Task 3 `filter.ts` |
 | 전부 KST 환산 | Task 2 `time.ts`, Task 7~10 각 어댑터 |
 | 소스 공통 인터페이스 | Task 1 `types.ts`, Task 7~10 |
-| 네 소스 수집 | Task 7(네이버) · 8(스카이스캐너) · 9(트립) · 10(구글) |
+| 다섯 소스 수집 | Task 7(네이버) · 8(스카이스캐너) · 9(트립) · 10(구글) · 12(대한항공) |
+| 다섯 번째 소스 자리 확장(타입·표) | Task 12 Step 1~3 |
 | 소스별 실패 격리 | Task 6 `collect` |
 | 역대 최저가 비교·갱신 | Task 4 `history.ts` |
 | 첫 실행 무조건 발송 | Task 4 `isNewLowest`, Task 6 테스트 |
@@ -2933,13 +3129,13 @@ git commit -m "guam-watch: 작업 스케줄러 등록과 운영 안내"
 | 전부 실패 3회 → 경고 1회 | Task 4·6 |
 | 필터 후 0건은 조용히 넘김 | Task 6 테스트 |
 | 전용 Chrome 프로필 | Task 8 `browser.ts` |
-| 실행 시각 ±20분 지터 | Task 6 `scripts/guam-check.ts` |
+| 실행 시각 0~20분 지터 | Task 6 `scripts/guam-check.ts` |
 | 소스 순서 섞기 | Task 6 `sources/index.ts` |
 | 사람 수준 조작 간격 | Task 8 `humanPause` |
-| 하루 2회 스케줄 | Task 12 |
+| 하루 1회 스케줄 | Task 13 |
 | 감시 종료일 | Task 1·6 |
 | 가격 추이 페이지 | Task 11 |
-| 단위 테스트 범위 | Task 2~6, 10, 11 |
+| 단위 테스트 범위 | Task 2~6, 8, 10~12 |
 
 빠진 항목 없음.
 
@@ -2959,7 +3155,7 @@ Task 9·10의 일부는 "`skyscanner.ts`와 같은 구조"로 적었다. 참조�
 - `RunDeps`·`runCheck`·`collect` — Task 6 정의, `scripts/guam-check.ts` 사용
 - `withBrowser`·`humanPause` — Task 8 정의, Task 9·10 사용
 - `parsePrice`·`parseStops`·`nextDay` — Task 8 Step 3에서 `lib/parse.ts`로 정의, Task 8·9·10의 세 소스가 모두 거기서 가져다 씀 (중복 사본 없음)
-- `allSources` — Task 6에서 빈 배열로 만들고 Task 7·8·9·10이 한 개씩 추가
+- `allSources` — Task 6에서 빈 배열로 만들고 Task 7·8·9·10·12가 한 개씩 추가
 - `summarize`·`DaySummary` — Task 11 정의, 같은 작업의 페이지가 사용
 
 이름 불일치 없음.
