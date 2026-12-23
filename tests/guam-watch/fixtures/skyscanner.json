@@ -1,0 +1,483 @@
+{
+  "context": {
+    "status": "incomplete"
+  },
+  "itineraries": {
+    "context": {
+      "status": "incomplete",
+      "totalResults": 10
+    },
+    "results": [
+      {
+        "id": "12409-2702231945--32128-0-12001-2702240100|12001-2702280240--32128-0-12409-2702280630",
+        "price": {
+          "raw": 469300,
+          "formatted": "₩469,300"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T19:45:00",
+            "arrival": "2027-02-24T01:00:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T02:40:00",
+            "arrival": "2027-02-28T06:30:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702230950--32128-0-12001-2702231505|12001-2702280240--32128-0-12409-2702280630",
+        "price": {
+          "raw": 564300,
+          "formatted": "₩564,300"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T09:50:00",
+            "arrival": "2027-02-23T15:05:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T02:40:00",
+            "arrival": "2027-02-28T06:30:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702230950--32128-0-12001-2702231505|12001-2702281650--32128-0-12409-2702282040",
+        "price": {
+          "raw": 789400,
+          "formatted": "₩789,400"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T09:50:00",
+            "arrival": "2027-02-23T15:05:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T16:50:00",
+            "arrival": "2027-02-28T20:40:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702231945--32128-0-12001-2702240100|12001-2702281650--32128-0-12409-2702282040",
+        "price": {
+          "raw": 720900,
+          "formatted": "₩720,900"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T19:45:00",
+            "arrival": "2027-02-24T01:00:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T16:50:00",
+            "arrival": "2027-02-28T20:40:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702231925--31158-0-12001-2702240100|12001-2702280200--31158-0-12409-2702280550",
+        "price": {
+          "raw": 895300,
+          "formatted": "₩895,300"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T19:25:00",
+            "arrival": "2027-02-24T01:00:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "S~",
+                  "name": "에어서울"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T02:00:00",
+            "arrival": "2027-02-28T05:50:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "S~",
+                  "name": "에어서울"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702231925--31158-0-12001-2702240100|12001-2702281650--32128-0-12409-2702282040",
+        "price": {
+          "raw": 992400,
+          "formatted": "₩992,400"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T19:25:00",
+            "arrival": "2027-02-24T01:00:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "S~",
+                  "name": "에어서울"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T16:50:00",
+            "arrival": "2027-02-28T20:40:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702230950--32128-0-12001-2702231505|12001-2702280200--31158-0-12409-2702280550",
+        "price": {
+          "raw": 825500,
+          "formatted": "₩825,500"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T09:50:00",
+            "arrival": "2027-02-23T15:05:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T02:00:00",
+            "arrival": "2027-02-28T05:50:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "S~",
+                  "name": "에어서울"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702231945--32128-0-12001-2702240100|12001-2702280200--31158-0-12409-2702280550",
+        "price": {
+          "raw": 799900,
+          "formatted": "₩799,900"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T19:45:00",
+            "arrival": "2027-02-24T01:00:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T02:00:00",
+            "arrival": "2027-02-28T05:50:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "S~",
+                  "name": "에어서울"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702231925--31158-0-12001-2702240100|12001-2702280240--32128-0-12409-2702280630",
+        "price": {
+          "raw": 926100,
+          "formatted": "₩926,100"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T19:25:00",
+            "arrival": "2027-02-24T01:00:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "S~",
+                  "name": "에어서울"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T02:40:00",
+            "arrival": "2027-02-28T06:30:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "12409-2702230950--32128-0-12001-2702231505|12001-2702281615--31731-1-12409-2703010120",
+        "price": {
+          "raw": 1083700,
+          "formatted": "₩1,083,700"
+        },
+        "legs": [
+          {
+            "origin": {
+              "displayCode": "ICN"
+            },
+            "destination": {
+              "displayCode": "GUM"
+            },
+            "departure": "2027-02-23T09:50:00",
+            "arrival": "2027-02-23T15:05:00",
+            "stopCount": 0,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "KE",
+                  "name": "대한항공"
+                }
+              ]
+            }
+          },
+          {
+            "origin": {
+              "displayCode": "GUM"
+            },
+            "destination": {
+              "displayCode": "ICN"
+            },
+            "departure": "2027-02-28T16:15:00",
+            "arrival": "2027-03-01T01:20:00",
+            "stopCount": 1,
+            "carriers": {
+              "marketing": [
+                {
+                  "alternateId": "9R",
+                  "name": "트리니티 항공"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
