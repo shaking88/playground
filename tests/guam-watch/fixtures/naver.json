@@ -1,0 +1,788 @@
+{
+  "uniqueId": "7e6a9ace-7ca1-4a74-aafc-76e3f7b8a39f",
+  "status": {
+    "searchKey": "RTY210PY20270223ICNAGUMA20270228GUMAICNA",
+    "isCompleted": true,
+    "requestedPartnerCount": 20,
+    "completedPartnerCount": 20,
+    "airlinesCodeMap": {
+      "KE": "대한항공",
+      "RS": "에어서울"
+    },
+    "lowestFare": {
+      "direct": 467300,
+      "a01": 474500
+    }
+  },
+  "itineraries": [
+    {
+      "itineraryId": "20270228GUMICNKE0416",
+      "duration": 17400,
+      "sequence": 2,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "GUM",
+            "date": "20270228",
+            "time": "1650",
+            "cityCode": "",
+            "terminal": ""
+          },
+          "arrival": {
+            "airportCode": "ICN",
+            "date": "20270228",
+            "time": "2040",
+            "cityCode": "",
+            "terminal": "2"
+          },
+          "marketingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0416"
+          },
+          "operatingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0416"
+          },
+          "flightDuration": 17400,
+          "groundDuration": 0,
+          "aircraftCode": "773",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": 38
+    },
+    {
+      "itineraryId": "20270223ICNGUMKE0415",
+      "duration": 15300,
+      "sequence": 1,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "ICN",
+            "date": "20270223",
+            "time": "0950",
+            "cityCode": "",
+            "terminal": "2"
+          },
+          "arrival": {
+            "airportCode": "GUM",
+            "date": "20270223",
+            "time": "1505",
+            "cityCode": "",
+            "terminal": ""
+          },
+          "marketingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0415"
+          },
+          "operatingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0415"
+          },
+          "flightDuration": 15300,
+          "groundDuration": 0,
+          "aircraftCode": "773",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": 38
+    },
+    {
+      "itineraryId": "20270223ICNGUMRS0913",
+      "duration": 16500,
+      "sequence": 1,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "ICN",
+            "date": "20270223",
+            "time": "1925",
+            "cityCode": "",
+            "terminal": "2"
+          },
+          "arrival": {
+            "airportCode": "GUM",
+            "date": "20270224",
+            "time": "0100",
+            "cityCode": "",
+            "terminal": ""
+          },
+          "marketingCarrier": {
+            "airlineCode": "RS",
+            "flightNumber": "0913"
+          },
+          "operatingCarrier": {
+            "airlineCode": "RS",
+            "flightNumber": "0913"
+          },
+          "flightDuration": 16500,
+          "groundDuration": 0,
+          "aircraftCode": "321",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": -44
+    },
+    {
+      "itineraryId": "20270223ICNGUMKE0417",
+      "duration": 15300,
+      "sequence": 1,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "ICN",
+            "date": "20270223",
+            "time": "1945",
+            "cityCode": "",
+            "terminal": "2"
+          },
+          "arrival": {
+            "airportCode": "GUM",
+            "date": "20270224",
+            "time": "0100",
+            "cityCode": "",
+            "terminal": ""
+          },
+          "marketingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0417"
+          },
+          "operatingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0417"
+          },
+          "flightDuration": 15300,
+          "groundDuration": 0,
+          "aircraftCode": "773",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": 38
+    },
+    {
+      "itineraryId": "20270228GUMICNRS0914",
+      "duration": 17400,
+      "sequence": 2,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "GUM",
+            "date": "20270228",
+            "time": "0200",
+            "cityCode": "",
+            "terminal": ""
+          },
+          "arrival": {
+            "airportCode": "ICN",
+            "date": "20270228",
+            "time": "0550",
+            "cityCode": "",
+            "terminal": "2"
+          },
+          "marketingCarrier": {
+            "airlineCode": "RS",
+            "flightNumber": "0914"
+          },
+          "operatingCarrier": {
+            "airlineCode": "RS",
+            "flightNumber": "0914"
+          },
+          "flightDuration": 17400,
+          "groundDuration": 0,
+          "aircraftCode": "321",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": -46
+    },
+    {
+      "itineraryId": "20270228GUMICNKE0418",
+      "duration": 17400,
+      "sequence": 2,
+      "segments": [
+        {
+          "departure": {
+            "airportCode": "GUM",
+            "date": "20270228",
+            "time": "0240",
+            "cityCode": "",
+            "terminal": ""
+          },
+          "arrival": {
+            "airportCode": "ICN",
+            "date": "20270228",
+            "time": "0630",
+            "cityCode": "",
+            "terminal": "2"
+          },
+          "marketingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0418"
+          },
+          "operatingCarrier": {
+            "airlineCode": "KE",
+            "flightNumber": "0418"
+          },
+          "flightDuration": 17400,
+          "groundDuration": 0,
+          "aircraftCode": "773",
+          "hiddenStops": []
+        }
+      ],
+      "carbonEmission": 38
+    }
+  ],
+  "fareMappings": [
+    {
+      "itineraryIds": "20270223ICNGUMKE0417-20270228GUMICNKE0418",
+      "fares": [
+        {
+          "partnerCode": "TBK033",
+          "fareType": "A01/B16",
+          "adult": {
+            "totalFare": 467300,
+            "qCharge": 339200,
+            "tax": 58100,
+            "hideMemberFare": true
+          },
+          "child": {
+            "totalFare": 435600,
+            "qCharge": 339200,
+            "tax": 51100,
+            "hideMemberFare": true
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "VGT027",
+          "fareType": "A01/B02",
+          "adult": {
+            "totalFare": 469300,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 482800,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "VGT027",
+          "fareType": "A01/B05",
+          "adult": {
+            "totalFare": 469300,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 482800,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270223ICNGUMKE0415-20270228GUMICNKE0418",
+      "fares": [
+        {
+          "partnerCode": "TBK033",
+          "fareType": "A01/B16",
+          "adult": {
+            "totalFare": 562300,
+            "qCharge": 339200,
+            "tax": 58100,
+            "hideMemberFare": true
+          },
+          "child": {
+            "totalFare": 504100,
+            "qCharge": 339200,
+            "tax": 51100,
+            "hideMemberFare": true
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "WHY002",
+          "fareType": "A01/B91",
+          "adult": {
+            "totalFare": 564200,
+            "tax": 58100,
+            "qCharge": 339200
+          },
+          "child": {
+            "totalFare": 510600,
+            "tax": 51100,
+            "qCharge": 339200
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isHoneymoonBenefit": false
+        },
+        {
+          "partnerCode": "VGT027",
+          "fareType": "A01/B02",
+          "adult": {
+            "totalFare": 564300,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 554100,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270223ICNGUMKE0417-20270228GUMICNKE0416",
+      "fares": [
+        {
+          "partnerCode": "MOT007",
+          "fareType": "A01/B09",
+          "adult": {
+            "totalFare": 736200,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 647000,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "MOT007",
+          "fareType": "A01/B19",
+          "adult": {
+            "totalFare": 736200,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 647000,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "MOT007",
+          "fareType": "A01/B05",
+          "adult": {
+            "totalFare": 736200,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 647000,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270223ICNGUMKE0417-20270228GUMICNRS0914",
+      "fares": [
+        {
+          "partnerCode": "WHY002",
+          "fareType": "A01/B91",
+          "adult": {
+            "totalFare": 780300,
+            "tax": 58100,
+            "qCharge": 243100
+          },
+          "child": {
+            "totalFare": 652600,
+            "tax": 51100,
+            "qCharge": 243100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isHoneymoonBenefit": false
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B25",
+          "adult": {
+            "totalFare": 802400,
+            "tax": 58100,
+            "qCharge": 243100
+          },
+          "child": {
+            "totalFare": 672700,
+            "tax": 51100,
+            "qCharge": 243100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B02",
+          "adult": {
+            "totalFare": 802400,
+            "tax": 58100,
+            "qCharge": 243100
+          },
+          "child": {
+            "totalFare": 672700,
+            "tax": 51100,
+            "qCharge": 243100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270223ICNGUMKE0415-20270228GUMICNRS0914",
+      "fares": [
+        {
+          "partnerCode": "WHY002",
+          "fareType": "A01/B91",
+          "adult": {
+            "totalFare": 807900,
+            "tax": 58100,
+            "qCharge": 243100
+          },
+          "child": {
+            "totalFare": 673300,
+            "tax": 51100,
+            "qCharge": 243100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isHoneymoonBenefit": false
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B25",
+          "adult": {
+            "totalFare": 829900,
+            "tax": 58100,
+            "qCharge": 243100
+          },
+          "child": {
+            "totalFare": 693300,
+            "tax": 51100,
+            "qCharge": 243100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B02",
+          "adult": {
+            "totalFare": 829900,
+            "tax": 58100,
+            "qCharge": 243100
+          },
+          "child": {
+            "totalFare": 693300,
+            "tax": 51100,
+            "qCharge": 243100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270223ICNGUMKE0415-20270228GUMICNKE0416",
+      "fares": [
+        {
+          "partnerCode": "MOT007",
+          "fareType": "A01/B09",
+          "adult": {
+            "totalFare": 808000,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 700900,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "MOT007",
+          "fareType": "A01/B19",
+          "adult": {
+            "totalFare": 808000,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 700900,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        },
+        {
+          "partnerCode": "MOT007",
+          "fareType": "A01/B05",
+          "adult": {
+            "totalFare": 808000,
+            "qCharge": 339200,
+            "tax": 58100
+          },
+          "child": {
+            "totalFare": 700900,
+            "qCharge": 339200,
+            "tax": 51100
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isPartnerNdc": false
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270223ICNGUMRS0913-20270228GUMICNRS0914",
+      "fares": [
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B25",
+          "adult": {
+            "totalFare": 866700,
+            "tax": 58100,
+            "qCharge": 224800
+          },
+          "child": {
+            "totalFare": 716300,
+            "tax": 51100,
+            "qCharge": 224800
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B02",
+          "adult": {
+            "totalFare": 866700,
+            "tax": 58100,
+            "qCharge": 224800
+          },
+          "child": {
+            "totalFare": 716300,
+            "tax": 51100,
+            "qCharge": 224800
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B12",
+          "adult": {
+            "totalFare": 866700,
+            "tax": 58100,
+            "qCharge": 224800
+          },
+          "child": {
+            "totalFare": 716300,
+            "tax": 51100,
+            "qCharge": 224800
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270223ICNGUMRS0913-20270228GUMICNKE0418",
+      "fares": [
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B25",
+          "adult": {
+            "totalFare": 906100,
+            "tax": 58100,
+            "qCharge": 193900
+          },
+          "child": {
+            "totalFare": 738900,
+            "tax": 51100,
+            "qCharge": 193900
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B02",
+          "adult": {
+            "totalFare": 906100,
+            "tax": 58100,
+            "qCharge": 193900
+          },
+          "child": {
+            "totalFare": 738900,
+            "tax": 51100,
+            "qCharge": 193900
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        },
+        {
+          "partnerCode": "WHY002",
+          "fareType": "A01/B91",
+          "adult": {
+            "totalFare": 909400,
+            "tax": 59400,
+            "qCharge": 192600
+          },
+          "child": {
+            "totalFare": 738900,
+            "tax": 52400,
+            "qCharge": 192600
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE",
+          "isHoneymoonBenefit": false
+        }
+      ]
+    },
+    {
+      "itineraryIds": "20270223ICNGUMRS0913-20270228GUMICNKE0416",
+      "fares": [
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B25",
+          "adult": {
+            "totalFare": 940900,
+            "tax": 58100,
+            "qCharge": 193900
+          },
+          "child": {
+            "totalFare": 764700,
+            "tax": 51100,
+            "qCharge": 193900
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B02",
+          "adult": {
+            "totalFare": 940900,
+            "tax": 58100,
+            "qCharge": 193900
+          },
+          "child": {
+            "totalFare": 764700,
+            "tax": 51100,
+            "qCharge": 193900
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        },
+        {
+          "partnerCode": "MRT023",
+          "fareType": "A01/B09",
+          "adult": {
+            "totalFare": 951300,
+            "tax": 58100,
+            "qCharge": 193900
+          },
+          "child": {
+            "totalFare": 772400,
+            "tax": 51100,
+            "qCharge": 193900
+          },
+          "reservationUrl": "",
+          "priceTransparencyUrl": "",
+          "isConfirmed": true,
+          "baggageFeeType": "FREE"
+        }
+      ]
+    }
+  ],
+  "isExpired": false
+}

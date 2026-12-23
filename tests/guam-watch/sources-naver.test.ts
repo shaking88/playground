@@ -1,0 +1,103 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { QUERY } from "../../app/guam-watch/lib/config";
+import { filterQuotes } from "../../app/guam-watch/lib/filter";
+import { parseNaver } from "../../app/guam-watch/lib/sources/naver";
+
+const raw: unknown = JSON.parse(
+  readFileSync(join(__dirname, "fixtures/naver.json"), "utf8"),
+);
+
+// 캡처본(naver-api-findings.md 실측)에서 계산한 직항 왕복 9개 조합의 총액.
+// 오름차순. 이 값이 바뀌면 파서가 아니라 픽스처가 바뀐 것인지부터 의심한다.
+const EXPECTED_TOTALS = [
+  1_370_200, 1_628_700, 2_119_400, 2_213_200, 2_289_100, 2_316_900, 2_449_700,
+  2_551_100, 2_646_500,
+];
+
+describe("parseNaver", () => {
+  const quotes = parseNaver(raw, QUERY);
+
+  it("캡처본에서 요금을 하나 이상 읽어낸다", () => {
+    expect(quotes.length).toBeGreaterThan(0);
+  });
+
+  it("source 를 naver 로 찍는다", () => {
+    expect(quotes.every((q) => q.source === "naver")).toBe(true);
+  });
+
+  it("총액이 양수 정수다", () => {
+    for (const q of quotes) {
+      expect(Number.isInteger(q.totalPrice)).toBe(true);
+      expect(q.totalPrice).toBeGreaterThan(0);
+    }
+  });
+
+  it("직항 왕복 9개 조합 전부를 읽어 총액이 실측과 정확히 일치한다", () => {
+    const totals = quotes.map((q) => q.totalPrice).sort((a, b) => a - b);
+    expect(totals).toEqual(EXPECTED_TOTALS);
+  });
+
+  // 가장 위험한 지점: adult.totalFare 를 3배 하면 안 되고
+  // adult.totalFare * 2(성인) + child.totalFare * 1(소아) 이어야 한다.
+  // 2,316,900 짜리 조합(KE0415-KE0416)의 가장 싼 fare 는 adult 808000 / child 700900 —
+  // adult 를 3배 하면 2,424,000 이 나와 다른 값이 된다.
+  it("총액은 adult×2 + child×1 이지 adult×3 이 아니다", () => {
+    const winner = quotes.find((q) => q.totalPrice === 2_316_900);
+    expect(winner).toBeDefined();
+    expect(winner!.totalPrice).toBe(808_000 * 2 + 700_900);
+    expect(winner!.totalPrice).not.toBe(808_000 * 3);
+  });
+
+  it("가는 편은 조회한 날짜에 인천에서 떠난다", () => {
+    for (const q of quotes) {
+      expect(q.outbound.departAt.slice(0, 10)).toBe(QUERY.departDate);
+    }
+  });
+
+  it("시각이 KST ISO 모양이다", () => {
+    for (const q of quotes) {
+      for (const iso of [
+        q.outbound.departAt,
+        q.outbound.arriveAt,
+        q.inbound.departAt,
+        q.inbound.arriveAt,
+      ]) {
+        expect(iso).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+09:00$/);
+      }
+    }
+  });
+
+  it("괌 쪽 시각이 KST 로 환산돼 있다 — 비행시간이 말이 되는지로 검증한다", () => {
+    // ICN→GUM 직항은 4시간 안팎. 환산을 빼먹으면 5시간 넘게 나온다
+    for (const q of quotes.filter((x) => x.outbound.stops === 0)) {
+      const hours =
+        (Date.parse(q.outbound.arriveAt) - Date.parse(q.outbound.departAt)) / 3_600_000;
+      expect(hours).toBeGreaterThan(3.5);
+      expect(hours).toBeLessThan(5);
+    }
+  });
+
+  it("항공사 이름이 비어 있지 않다", () => {
+    expect(quotes.every((q) => q.outbound.carrier.length > 0)).toBe(true);
+  });
+
+  it("경유 횟수는 segments.length - 1 이다 (이 픽스처는 전부 직항)", () => {
+    expect(quotes.every((q) => q.outbound.stops === 0 && q.inbound.stops === 0)).toBe(
+      true,
+    );
+  });
+
+  it("filterQuotes 를 거치면 단 한 건만 남고, 조건이 실측과 일치한다", () => {
+    const matched = filterQuotes(quotes);
+    expect(matched).toHaveLength(1);
+    const only = matched[0];
+    expect(only.totalPrice).toBe(2_316_900);
+    expect(only.outbound.carrier).toBe("대한항공");
+    expect(only.outbound.departAt).toBe("2027-02-23T09:50:00+09:00");
+    expect(only.outbound.arriveAt).toBe("2027-02-23T14:05:00+09:00");
+    expect(only.inbound.departAt).toBe("2027-02-28T15:50:00+09:00");
+    expect(only.inbound.arriveAt).toBe("2027-02-28T20:40:00+09:00");
+  });
+});
