@@ -3109,6 +3109,117 @@ git commit -m "guam-watch: 작업 스케줄러 등록과 운영 안내"
 ```
 
 ---
+### Task 14: 스카이스캐너 소스 (캡차 뒤에서 응답만 줍기)
+
+Task 8 에서 한 번 뺐던 소스를 되살린다. 사유가 바뀌었다 — 페이지는 여전히 캡차로
+막히지만, 그 전에 검색 API 가 **완전한 왕복 데이터를 200 으로 돌려준다**는 것을
+실측으로 확인했다. 화면을 읽는 대신 응답을 줍는다.
+
+상세: `.superpowers/sdd/2026-12-23-guam-flight-watch/skyscanner-api-findings.md`
+
+**Files:**
+- Create: `app/guam-watch/lib/sources/skyscanner.ts`
+- Create: `tests/guam-watch/fixtures/skyscanner.json`
+- Modify: `app/guam-watch/lib/sources/index.ts`
+- Test: `tests/guam-watch/sources-skyscanner.test.ts`
+
+**Interfaces:**
+- Consumes: Task 8의 `withBrowser`·`humanPause`, `lib/parse.ts`. Task 2의 `kst`·`gumToKst`
+- Produces: `skyscannerSource: Source`, `parseSkyscanner(raw: unknown, q: SearchQuery): Quote[]`, `SkyscannerResult` 타입
+
+**이 소스가 다섯 중 파싱은 가장 쉽고 안정성은 가장 낮다.** 한 결과 객체에 양쪽 편이
+다 들어 있어 트립닷컴·구글 같은 2단계 조작이 필요 없다. 반면 캡차가 떴다는 건 이미
+자동 접근으로 분류됐다는 뜻이라, 다음엔 API 응답까지 막힐 수 있다.
+
+- [ ] **Step 1: 실패하는 테스트 작성**
+
+`tests/guam-watch/sources-skyscanner.test.ts`. 픽스처만 쓰고 네트워크를 타지 않는다.
+검증할 것:
+
+- 캡처본에서 결과를 10건 읽어낸다
+- `source` 가 `skyscanner` 다
+- **총액 = `price.raw` × 3** — 1인당 값을 그대로 담는 실수를 잡는 단언을 넣는다.
+  조건 통과 조합(KE 09:50/16:50)의 1인당이 789,400 이면 총액은 2,368,200 이다
+- 양쪽 편 시각이 KST ISO 모양이다
+- 괌 쪽 시각이 1시간 당겨져 있다 — KE 16:50 괌 출발이 `15:50` 으로 들어와야 한다
+- `stopCount` 가 `stops` 로 그대로 옮겨진다. 경유 1회짜리 결과도 그대로 내놓는다
+  (거르지 않는다)
+- 다음날 도착이 `arrival` 날짜에 반영된다 (`timeDeltaInDays` 로 따로 계산하지 않는다)
+
+- [ ] **Step 2: 테스트 실패 확인**
+
+Run: `npx vitest run tests/guam-watch/sources-skyscanner.test.ts`
+Expected: FAIL — `Failed to resolve import ".../sources/skyscanner"`
+
+- [ ] **Step 3: 구현**
+
+`app/guam-watch/lib/sources/skyscanner.ts`. 구조는 `trip.ts` 와 같은 갈래다 —
+순수 파싱 함수와 브라우저 조작을 나눈다. 다만 조작이 훨씬 단순하다: 열고, 기다리고,
+응답을 줍는다. 클릭이 없다.
+
+```ts
+/** 조회 주소. 날짜는 YYMMDD, 공항은 소문자 */
+function searchUrl(q: SearchQuery): string {
+  const d = (s: string) => s.slice(2).replace(/-/g, "");
+  return (
+    `https://www.skyscanner.co.kr/transport/flights/` +
+    `${q.from.toLowerCase()}/${q.to.toLowerCase()}/${d(q.departDate)}/${d(q.returnDate)}/` +
+    `?adults=${q.adults}&children=${q.children}&preferdirects=${q.nonstopOnly}&cabinclass=economy`
+  );
+}
+
+/** 요금 응답 주소 조각 */
+const SEARCH_API = "/g/radar/api/v2/web-unified-search/";
+```
+
+`scrape` 는 `withBrowser` 안에서:
+
+1. `page.on("response")` 를 먼저 붙인다 — 주소에 `SEARCH_API` 가 들어가고 본문이
+   JSON 으로 파싱되는 응답을 모은다
+2. `searchUrl(q)` 로 이동한다
+3. 넉넉히 기다린다 (실측 40초). 스카이스캐너는 폴링하므로 응답이 여러 번 온다
+4. **최종 주소가 캡차여도 실패로 보지 않는다.** 모은 응답 중 `itineraries.results`
+   가 가장 많은 것을 쓴다
+5. 응답을 하나도 못 모았으면 한국어 에러를 던진다
+
+`parseSkyscanner` 는 `itineraries.results[]` 를 돌며 `legs[0]`(가는 편)과
+`legs[1]`(오는 편)을 `Leg` 로 바꾼다. 공항 코드(`origin.displayCode`)로 괌인지
+판별해 `gumToKst` / `kst` 를 고른다. `departure` 가 `"2027-02-23T19:45:00"` 꼴이므로
+`T` 로 쪼개 날짜와 `HH:MM` 을 넘긴다.
+
+항공사 이름은 `legs[].carriers.marketing[0].name` 을 쓰고, 없으면 `alternateId`.
+
+`deepLink` 는 `searchUrl(q)` 로 둔다.
+
+- [ ] **Step 4: 테스트 통과 확인**
+
+Run: `npx vitest run tests/guam-watch/sources-skyscanner.test.ts`
+Expected: PASS
+
+- [ ] **Step 5: 소스 목록에 등록**
+
+`app/guam-watch/lib/sources/index.ts` 의 배열에 `skyscannerSource` 를 더한다.
+`shuffle` 과 기존 소스들은 그대로 둔다.
+
+- [ ] **Step 6: 라이브 확인**
+
+Run: `npm run guam:now`
+Expected: `skyscanner: N건` 로그. 캡차가 떠도 건수가 나오면 성공이다.
+0건이거나 실패하면 그대로 보고한다 — 이 소스는 막힐 수 있고, 막혀도 나머지는 돈다.
+
+- [ ] **Step 7: 전체 테스트와 타입 검사**
+
+Run: `npm test && npx tsc --noEmit`
+
+- [ ] **Step 8: 커밋**
+
+```bash
+git add app/guam-watch/lib/sources/skyscanner.ts app/guam-watch/lib/sources/index.ts tests/guam-watch/fixtures/skyscanner.json tests/guam-watch/sources-skyscanner.test.ts
+git commit -m "guam-watch: 스카이스캐너 소스"
+```
+
+---
+
 
 ## Self-Review
 
