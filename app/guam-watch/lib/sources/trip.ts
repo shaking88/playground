@@ -163,6 +163,11 @@ export function pairTripRows(outbound: TripLegRow, raw: unknown, q: SearchQuery)
     const last = journey.transSectionList[journey.transSectionList.length - 1];
     if (first.departPoint.airportCode !== q.to) continue;
     if (last.arrivePoint.airportCode !== q.from) continue;
+    // policies[0] 고정: 실측 확인 결과 policies 는 늘 길이 1이었다 — 원본 캡처
+    // hit-08.json(itineraryList 38건)과 이번 작업에서 직접 캡처한 1·2단계 응답
+    // 전부 itinerary 하나당 policies 가 정확히 1개였다(길이별 분포 {"1":38}).
+    // 여러 운임이 뜨는 날이 생기면(아직 관측된 적 없음) [0]이 최저가가 아닐 수
+    // 있으니, 그런 응답을 다시 캡처하게 되면 최저가를 직접 골라야 한다.
     const totalPrice = it.policies[0]?.price?.totalPrice;
     if (totalPrice === undefined) continue;
     rows.push({ outbound, inbound: journeyToLegRow(journey, airlineMap), totalPrice });
@@ -328,7 +333,11 @@ async function clickOutboundCard(page: Page, leg: TripLegRow): Promise<void> {
 
 /** 가는 편 목록으로 되돌아간다. 가는 편 후보가 여러 건일 때만 쓴다(실측상 거의 없음) */
 async function goBackToOutboundList(page: Page): Promise<void> {
-  await page.getByText("항공편 변경", { exact: true }).first().click();
+  const link = page.getByText("항공편 변경", { exact: true }).first();
+  if ((await link.count()) === 0) {
+    throw new Error("트립닷컴 화면에서 '항공편 변경' 링크를 찾지 못했습니다 (가는 편 재선택 단계)");
+  }
+  await link.click();
 }
 
 async function captureStep2(page: Page, leg: TripLegRow): Promise<unknown> {
