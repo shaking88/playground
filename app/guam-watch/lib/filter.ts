@@ -1,6 +1,6 @@
 import { EARLIEST_DEPART_MIN, LATEST_ARRIVE_MIN } from "./config";
 import { minuteOfDay } from "./time";
-import type { Leg, Quote, SourceName } from "./types";
+import type { Leg, LegQuote, Quote, SourceName } from "./types";
 
 const ALL_SOURCES: SourceName[] = ["naver", "skyscanner", "trip", "google"];
 
@@ -29,6 +29,22 @@ export function filterQuotes(quotes: Quote[]): Quote[] {
 export function cheapest(quotes: Quote[]): Quote | null {
   return quotes.reduce<Quote | null>(
     (best, q) => (best === null || q.totalPrice < best.totalPrice ? q : best),
+    null,
+  );
+}
+
+/**
+ * 편도 목록에서 조건을 만족하는 것만 남긴다. 왕복과 규칙이 갈라지면 언젠가
+ * 어긋나므로 legOk 하나만 재사용한다 — 편도용 규칙을 따로 만들지 않는다.
+ */
+export function filterLegQuotes(legs: LegQuote[]): LegQuote[] {
+  return legs.filter((l) => legOk(l.leg)).sort((a, b) => a.totalPrice - b.totalPrice);
+}
+
+/** 정렬 여부와 무관하게 최저가 편도 한 건. 없으면 null */
+export function cheapestLegQuote(legs: LegQuote[]): LegQuote | null {
+  return legs.reduce<LegQuote | null>(
+    (best, l) => (best === null || l.totalPrice < best.totalPrice ? l : best),
     null,
   );
 }

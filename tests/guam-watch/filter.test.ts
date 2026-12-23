@@ -2,18 +2,32 @@ import { describe, expect, it } from "vitest";
 import {
   cheapest,
   cheapestBySource,
+  cheapestLegQuote,
+  filterLegQuotes,
   filterQuotes,
 } from "../../app/guam-watch/lib/filter";
-import type { Leg, Quote, SourceName } from "../../app/guam-watch/lib/types";
+import type { Leg, LegQuote, Quote, SourceName } from "../../app/guam-watch/lib/types";
 
 function leg(departAt: string, arriveAt: string, stops = 0): Leg {
   return { carrier: "대한항공", departAt, arriveAt, stops };
+}
+
+/** 조건을 만족하는 기준 편도 — 가는 편 (ICN→GUM) */
+function baseLeg(over: Partial<LegQuote> = {}): LegQuote {
+  return {
+    source: "naver",
+    direction: "out",
+    totalPrice: 1_121_600,
+    leg: leg("2027-02-23T09:50:00+09:00", "2027-02-23T14:05:00+09:00"),
+    ...over,
+  };
 }
 
 /** 조건을 만족하는 기준 편 — 스카이스캐너 2026-12-23 확인분(KST 환산) */
 function baseQuote(over: Partial<Quote> = {}): Quote {
   return {
     source: "skyscanner",
+    structure: "roundtrip",
     totalPrice: 2_338_900,
     outbound: leg("2027-02-23T09:50:00+09:00", "2027-02-23T14:05:00+09:00"),
     inbound: leg("2027-02-28T15:50:00+09:00", "2027-02-28T20:40:00+09:00"),
@@ -122,6 +136,49 @@ describe("cheapest", () => {
 
   it("빈 목록이면 null", () => {
     expect(cheapest([])).toBeNull();
+  });
+});
+
+describe("filterLegQuotes — 편도는 왕복과 같은 규칙(legOk)을 쓴다", () => {
+  it("07:00 이후 출발·당일 22:00 이전 도착·직항 편도는 통과한다", () => {
+    const l = baseLeg();
+    expect(filterLegQuotes([l])).toHaveLength(1);
+  });
+
+  it("06:59 출발 편도는 탈락한다 — 왕복과 같은 경계", () => {
+    const l = baseLeg({
+      leg: leg("2027-02-23T06:59:00+09:00", "2027-02-23T11:14:00+09:00"),
+    });
+    expect(filterLegQuotes([l])).toHaveLength(0);
+  });
+
+  it("다음날 도착 편도는 탈락한다", () => {
+    const l = baseLeg({
+      leg: leg("2027-02-23T21:00:00+09:00", "2027-02-24T01:30:00+09:00"),
+    });
+    expect(filterLegQuotes([l])).toHaveLength(0);
+  });
+
+  it("경유 편도는 탈락한다", () => {
+    const l = baseLeg({
+      leg: leg("2027-02-23T09:50:00+09:00", "2027-02-23T18:05:00+09:00", 1),
+    });
+    expect(filterLegQuotes([l])).toHaveLength(0);
+  });
+});
+
+describe("cheapestLegQuote", () => {
+  it("정렬 안 된 목록에서 최저가 편도를 고른다", () => {
+    const out = cheapestLegQuote([
+      baseLeg({ totalPrice: 1_200_000 }),
+      baseLeg({ totalPrice: 1_121_600 }),
+      baseLeg({ totalPrice: 1_150_000 }),
+    ]);
+    expect(out?.totalPrice).toBe(1_121_600);
+  });
+
+  it("빈 목록이면 null", () => {
+    expect(cheapestLegQuote([])).toBeNull();
   });
 });
 

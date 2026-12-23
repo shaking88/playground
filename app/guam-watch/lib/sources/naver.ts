@@ -139,6 +139,7 @@ export function parseNaver(raw: unknown, q: SearchQuery): Quote[] {
 
     quotes.push({
       source: "naver",
+      structure: "roundtrip",
       totalPrice,
       outbound: toLeg(outItinerary, q, airlineMap),
       inbound: toLeg(inItinerary, q, airlineMap),

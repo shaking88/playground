@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { emptyHistory, recordRun, type History } from "../../app/guam-watch/lib/history";
 import { runCheck, type RunDeps } from "../../app/guam-watch/lib/run";
-import type { Quote, Source, SourceName } from "../../app/guam-watch/lib/types";
+import type { LegQuote, Quote, Source, SourceName } from "../../app/guam-watch/lib/types";
 
 function quote(source: SourceName, totalPrice: number, ok = true): Quote {
   return {
     source,
+    structure: "roundtrip",
     totalPrice,
     outbound: {
       carrier: "대한항공",
@@ -25,6 +26,44 @@ function quote(source: SourceName, totalPrice: number, ok = true): Quote {
 
 function fakeSource(name: SourceName, quotes: Quote[]): Source {
   return { name, fetchQuotes: async () => quotes };
+}
+
+/** 편도 한 장 픽스처. ok=false 면 06:30 출발 — quote() 와 같은 이유로 시각 조건에서 걸러진다 */
+function legQuote(source: SourceName, direction: "out" | "in", totalPrice: number, ok = true): LegQuote {
+  const departAt =
+    direction === "out"
+      ? ok
+        ? "2027-02-23T09:50:00+09:00"
+        : "2027-02-23T06:30:00+09:00"
+      : ok
+        ? "2027-02-28T15:50:00+09:00"
+        : "2027-02-28T06:30:00+09:00";
+  const arriveAt = direction === "out" ? "2027-02-23T14:05:00+09:00" : "2027-02-28T20:40:00+09:00";
+  return {
+    source,
+    direction,
+    totalPrice,
+    leg: { carrier: "대한항공", departAt, arriveAt, stops: 0 },
+  };
+}
+
+/** 왕복과 편도를 둘 다 내놓는 소스. legs 는 fetchLegQuotes 가 방향별로 걸러 돌려준다 */
+function fakeSourceWithLegs(name: SourceName, quotes: Quote[], legs: LegQuote[]): Source {
+  return {
+    name,
+    fetchQuotes: async () => quotes,
+    fetchLegQuotes: async (_q, direction) => legs.filter((l) => l.direction === direction),
+  };
+}
+
+function brokenLegSource(name: SourceName, quotes: Quote[]): Source {
+  return {
+    name,
+    fetchQuotes: async () => quotes,
+    fetchLegQuotes: async () => {
+      throw new Error("편도 조회 캡차");
+    },
+  };
 }
 
 function brokenSource(name: SourceName): Source {
@@ -233,5 +272,69 @@ describe("runCheck — 가격 메일 발송 실패", () => {
     expect(saved).toHaveLength(1);
     expect(saved[0].runs).toHaveLength(1);
     expect(saved[0].lowest).toBeNull();
+  });
+});
+
+describe("runCheck — 편도 2장 비교", () => {
+  it("편도 합이 왕복보다 싸면 최저가가 편도 조합이 되고 structure 가 oneways 다", async () => {
+    const source = fakeSourceWithLegs(
+      "naver",
+      [quote("naver", 2_293_700)],
+      [legQuote("naver", "out", 1_121_600), legQuote("naver", "in", 1_123_500)],
+    );
+    const { d, saved } = deps({ sources: [source] });
+    await runCheck(d);
+    const best = saved[0].runs[0].best;
+    expect(best?.structure).toBe("oneways");
+    expect(best?.totalPrice).toBe(2_245_100);
+  });
+
+  it("왕복이 더 싸면 structure 가 roundtrip 그대로다", async () => {
+    const source = fakeSourceWithLegs(
+      "naver",
+      [quote("naver", 2_200_000)],
+      [legQuote("naver", "out", 1_121_600), legQuote("naver", "in", 1_123_500)],
+    );
+    const { d, saved } = deps({ sources: [source] });
+    await runCheck(d);
+    const best = saved[0].runs[0].best;
+    expect(best?.structure).toBe("roundtrip");
+    expect(best?.totalPrice).toBe(2_200_000);
+  });
+
+  it("한쪽 방향만 조건을 통과하면 편도 조합을 만들지 않는다", async () => {
+    const source = fakeSourceWithLegs(
+      "naver",
+      [quote("naver", 2_293_700)],
+      [legQuote("naver", "out", 1_121_600), legQuote("naver", "in", 1_123_500, false)],
+    );
+    const { d, saved } = deps({ sources: [source] });
+    await runCheck(d);
+    const best = saved[0].runs[0].best;
+    expect(best?.structure).toBe("roundtrip");
+    expect(best?.totalPrice).toBe(2_293_700);
+  });
+
+  it("편도 조회가 실패해도 왕복 결과로 진행한다", async () => {
+    const source = brokenLegSource("naver", [quote("naver", 2_293_700)]);
+    const { d, sent, saved } = deps({ sources: [source] });
+    await runCheck(d);
+    expect(sent).toHaveLength(1);
+    const best = saved[0].runs[0].best;
+    expect(best?.structure).toBe("roundtrip");
+    expect(best?.totalPrice).toBe(2_293_700);
+  });
+
+  it("합성된 편도 Quote 의 totalPrice 가 두 편도 합과 정확히 같다", async () => {
+    const source = fakeSourceWithLegs(
+      "naver",
+      [quote("naver", 2_293_700)],
+      [legQuote("naver", "out", 1_121_600), legQuote("naver", "in", 1_123_500)],
+    );
+    const { d, saved } = deps({ sources: [source] });
+    await runCheck(d);
+    const best = saved[0].runs[0].best;
+    expect(best?.totalPrice).toBe(1_121_600 + 1_123_500);
+    expect(best?.legPrices).toEqual({ out: 1_121_600, in: 1_123_500 });
   });
 });

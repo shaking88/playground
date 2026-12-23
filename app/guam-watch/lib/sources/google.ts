@@ -222,6 +222,7 @@ export function parseGoogle(outbound: Leg, rows: GoogleRow[], q: SearchQuery): Q
     const card = parseCard(row);
     return {
       source: "google" as const,
+      structure: "roundtrip" as const,
       totalPrice: card.totalPrice,
       outbound,
       inbound: toInboundLeg(card, q),

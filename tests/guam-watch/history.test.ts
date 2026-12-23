@@ -16,6 +16,7 @@ import type { Quote } from "../../app/guam-watch/lib/types";
 function quote(totalPrice: number): Quote {
   return {
     source: "naver",
+    structure: "roundtrip",
     totalPrice,
     outbound: {
       carrier: "대한항공",
@@ -93,6 +94,62 @@ describe("readHistory", () => {
     const deep = join(dir, "nested", "history.json");
     writeHistory(deep, emptyHistory());
     expect(readHistory(deep)).toEqual(emptyHistory());
+  });
+
+  it("structure 없는 옛 기록을 읽으면 roundtrip 으로 채운다 — 쓰기는 늘 명시한다", () => {
+    // data/guam-history.json 에 Task 15 이전에 쌓인 실제 기록이 이 모양이다.
+    // 새로 만드는 Quote 는 항상 structure 를 명시해야 하므로, 이건 읽기 경로의
+    // 하위 호환이지 타입에 기본값을 주는 게 아니다.
+    const legacy = {
+      runs: [
+        {
+          at: "2026-12-23T12:28:37+09:00",
+          best: {
+            source: "naver",
+            totalPrice: 2_316_900,
+            outbound: {
+              carrier: "대한항공",
+              departAt: "2027-02-23T09:50:00+09:00",
+              arriveAt: "2027-02-23T14:05:00+09:00",
+              stops: 0,
+            },
+            inbound: {
+              carrier: "대한항공",
+              departAt: "2027-02-28T15:50:00+09:00",
+              arriveAt: "2027-02-28T20:40:00+09:00",
+              stops: 0,
+            },
+          },
+          perSource: { naver: 2_316_900, skyscanner: null, trip: null, google: null },
+          failures: [],
+          attempted: 1,
+        },
+      ],
+      lowest: {
+        at: "2026-12-23T12:28:37+09:00",
+        quote: {
+          source: "naver",
+          totalPrice: 2_316_900,
+          outbound: {
+            carrier: "대한항공",
+            departAt: "2027-02-23T09:50:00+09:00",
+            arriveAt: "2027-02-23T14:05:00+09:00",
+            stops: 0,
+          },
+          inbound: {
+            carrier: "대한항공",
+            departAt: "2027-02-28T15:50:00+09:00",
+            arriveAt: "2027-02-28T20:40:00+09:00",
+            stops: 0,
+          },
+        },
+      },
+      consecutiveTotalFailures: 0,
+    };
+    writeFileSync(path, JSON.stringify(legacy), "utf8");
+    const h = readHistory(path);
+    expect(h.runs[0].best?.structure).toBe("roundtrip");
+    expect(h.lowest?.quote.structure).toBe("roundtrip");
   });
 
   it("파일 대신 디렉터리가 있으면 에러를 던진다", () => {

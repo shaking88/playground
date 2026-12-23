@@ -69,11 +69,23 @@ export function readHistory(path: string): History {
   }
 
   return {
-    runs: parsed.runs ?? [],
-    lowest: parsed.lowest ?? null,
+    runs: (parsed.runs ?? []).map((r) => ({ ...r, best: backfillStructure(r.best) })),
+    lowest: parsed.lowest ? { ...parsed.lowest, quote: backfillStructure(parsed.lowest.quote)! } : null,
     consecutiveTotalFailures: parsed.consecutiveTotalFailures ?? 0,
     ...(parsed.brokenNotifiedAt ? { brokenNotifiedAt: parsed.brokenNotifiedAt } : {}),
   };
+}
+
+/**
+ * data/guam-history.json 에는 Task 15 이전에 쌓인, structure 없는 Quote 가
+ * 이미 있다. 그 시절엔 왕복만 있었으니 "roundtrip" 으로 채운다. 이건 읽기
+ * 경로의 하위 호환일 뿐이다 — 새로 만드는 Quote(소스 어댑터·run.ts)는 여기와
+ * 무관하게 항상 structure 를 명시해야 한다. 타입에 기본값을 주지 않는다.
+ */
+function backfillStructure(q: Quote | null): Quote | null {
+  if (q === null) return null;
+  if (q.structure) return q;
+  return { ...q, structure: "roundtrip" };
 }
 
 export function writeHistory(path: string, h: History): void {

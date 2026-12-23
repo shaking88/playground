@@ -34,6 +34,12 @@ export interface MailArgs {
   best: Quote;
   /** 직전 역대 최저가. 첫 실행이면 null */
   prev: number | null;
+  /**
+   * 같은 비교에서 나온 왕복 1장의 최저가. best.structure 가 "oneways" 일 때
+   * "왕복으로 사면 얼마인지"를 보여주는 데만 쓴다. 왕복 쪽에 조건에 맞는 편이
+   * 없으면 null — 그때는 비교 문구를 생략한다.
+   */
+  roundtripPrice?: number | null;
   perSource: Partial<Record<SourceName, number | null>>;
   failures: SourceName[];
   /** 실행 시각 KST ISO */
@@ -45,10 +51,36 @@ export function buildSubject(price: number, prev: number | null): string {
   return `[괌 항공권] 최저가 갱신 ${won(price)} (이전 ${won(prev)})`;
 }
 
+/**
+ * structure 가 "oneways" 일 때만 쓴다. 본문 맨 위, 제목 바로 아래에 둔다 —
+ * 제목은 금액이 핵심이라 구조까지 넣지 않지만, 본문은 이 줄을 안 읽고 그냥
+ * 왕복 1장을 결제하면 48,600원(실측 기준) 더 비싼 쪽을 사게 된다. 그게 이
+ * 기능이 존재하는 이유이므로 가장 먼저, 가장 눈에 띄게 적는다.
+ */
+function onewayNoticeLines(best: Quote, roundtripPrice: number | null): string[] {
+  const legs = best.legPrices;
+  if (!legs) return [];
+  const lines: string[] = [];
+  if (roundtripPrice !== null) {
+    const diff = roundtripPrice - best.totalPrice;
+    lines.push(
+      `★ 편도 2장을 따로 사야 이 가격입니다 (왕복 1장이면 ${won(roundtripPrice)}, ${diff.toLocaleString("ko-KR")}원 비쌈)`,
+    );
+  } else {
+    lines.push("★ 편도 2장을 따로 사야 이 가격입니다 (같은 소스에 조건에 맞는 왕복 편이 없었습니다)");
+  }
+  lines.push(`  가는 편 ${won(legs.out)}`);
+  lines.push(`  오는 편 ${won(legs.in)}`);
+  return lines;
+}
+
 export function buildBody(a: MailArgs): string {
   const lines: string[] = [];
 
   lines.push(`성인 2 · 소아 1, 왕복 직항 총액 ${won(a.best.totalPrice)}`);
+  if (a.best.structure === "oneways") {
+    lines.push(...onewayNoticeLines(a.best, a.roundtripPrice ?? null));
+  }
   if (a.prev !== null) {
     lines.push(`이전 최저가보다 ${(a.prev - a.best.totalPrice).toLocaleString("ko-KR")}원 내렸습니다.`);
   } else {
@@ -67,6 +99,10 @@ export function buildBody(a: MailArgs): string {
 
   lines.push(`찾은 곳: ${SOURCE_LABEL[a.best.source]}`);
   if (a.best.deepLink) lines.push(a.best.deepLink);
+  // 편도 2장은 링크도 두 개다 — 왕복용 deepLink 하나만 주면 사용자가 어디서
+  // 오는 편을 살지 알 수 없다
+  if (a.best.outboundDeepLink) lines.push(`  가는 편: ${a.best.outboundDeepLink}`);
+  if (a.best.inboundDeepLink) lines.push(`  오는 편: ${a.best.inboundDeepLink}`);
   lines.push("");
 
   lines.push("사이트별 최저가");

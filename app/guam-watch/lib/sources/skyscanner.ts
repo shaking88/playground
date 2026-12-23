@@ -100,6 +100,7 @@ export function parseSkyscanner(raw: unknown, q: SearchQuery): Quote[] {
   const passengers = q.adults + q.children;
   return data.itineraries.results.map((r) => ({
     source: "skyscanner" as const,
+    structure: "roundtrip" as const,
     totalPrice: r.price.raw * passengers,
     outbound: toLeg(r.legs[0]),
     inbound: toLeg(r.legs[1]),

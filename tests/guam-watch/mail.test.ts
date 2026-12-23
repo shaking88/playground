@@ -9,6 +9,7 @@ import type { Quote } from "../../app/guam-watch/lib/types";
 
 const best: Quote = {
   source: "skyscanner",
+  structure: "roundtrip",
   totalPrice: 2_338_900,
   outbound: {
     carrier: "대한항공",
@@ -139,6 +140,7 @@ describe("buildBody", () => {
   it("경유가 있는 편은 직항이 아니라 경유 횟수를 적는다", () => {
     const connecting: Quote = {
       source: "skyscanner",
+      structure: "roundtrip",
       totalPrice: 2_338_900,
       outbound: {
         carrier: "대한항공",
@@ -163,6 +165,84 @@ describe("buildBody", () => {
     });
     expect(body).toContain("대한항공 경유 1회");
     expect(body).toContain("대한항공 직항");
+  });
+});
+
+describe("buildBody — 편도 2장 조합", () => {
+  const onewayBest: Quote = {
+    source: "naver",
+    structure: "oneways",
+    totalPrice: 2_245_100,
+    outbound: best.outbound,
+    inbound: best.inbound,
+    legPrices: { out: 1_121_600, in: 1_123_500 },
+    outboundDeepLink: "https://flight.naver.com/flights/international/ICN-GUM-20270223?adult=2&child=1",
+    inboundDeepLink: "https://flight.naver.com/flights/international/GUM-ICN-20270228?adult=2&child=1",
+  };
+
+  it("편도 2장으로 따로 사라는 취지가 분명히 적힌다", () => {
+    const body = buildBody({
+      best: onewayBest,
+      prev: null,
+      roundtripPrice: 2_293_700,
+      perSource: { naver: null, skyscanner: null, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    expect(body).toContain("편도 2장");
+    expect(body).toContain("따로 사");
+  });
+
+  it("각 편도의 금액과 합이 적힌다", () => {
+    const body = buildBody({
+      best: onewayBest,
+      prev: null,
+      roundtripPrice: 2_293_700,
+      perSource: { naver: null, skyscanner: null, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    expect(body).toContain("1,121,600");
+    expect(body).toContain("1,123,500");
+    expect(body).toContain("2,245,100");
+  });
+
+  it("왕복 대비 얼마나 싼지 적힌다 (왕복 값이 있을 때)", () => {
+    const body = buildBody({
+      best: onewayBest,
+      prev: null,
+      roundtripPrice: 2_293_700,
+      perSource: { naver: null, skyscanner: null, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    expect(body).toContain("2,293,700");
+    expect(body).toContain("48,600");
+  });
+
+  it("왕복 값이 없으면 비교 문구를 건너뛴다", () => {
+    const body = buildBody({
+      best: onewayBest,
+      prev: null,
+      roundtripPrice: null,
+      perSource: { naver: null, skyscanner: null, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    expect(body).not.toContain("비쌈");
+    expect(body).toContain("편도 2장");
+  });
+
+  it("structure 가 roundtrip 이면 기존 문구 그대로다 (편도 문구가 섞이지 않는다)", () => {
+    const body = buildBody({
+      best,
+      prev: null,
+      perSource: { naver: null, skyscanner: 2_338_900, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    expect(body).not.toContain("편도 2장");
+    expect(body).not.toContain("★");
   });
 });
 

@@ -31,16 +31,45 @@ export interface Leg {
   stops: number;
 }
 
-/** 한 사이트가 내놓은 왕복 요금 한 건 */
+/**
+ * 한 사이트가 내놓은 요금 한 건. 왕복 1장일 수도, 편도 2장을 합친 것일 수도 있다.
+ *
+ * structure 는 기본값을 주지 않고 필수로 둔다 — 어느 구조로 사야 싼지를 메일에
+ * 적지 않으면 사용자가 비싼 쪽(왕복)을 사게 되고, 그러면 이 기능의 목적 자체가
+ * 무너진다. 필수로 만들면 기존 소스 네 개가 전부 컴파일 에러가 나는데, 그게
+ * 의도다 — 타입 검사기가 "structure 안 적은 곳"을 빠짐없이 잡아준다.
+ */
 export interface Quote {
   source: SourceName;
-  /** 3인 총액 KRW, 세금·수수료 포함 */
+  /** 구매 구조. "oneways" 는 편도 두 장(같은 소스)을 합친 것이다 */
+  structure: "roundtrip" | "oneways";
+  /** 3인 총액 KRW, 세금·수수료 포함. oneways 면 legPrices.out + legPrices.in 과 정확히 같다 */
   totalPrice: number;
   /** 가는 편 */
   outbound: Leg;
   /** 오는 편 */
   inbound: Leg;
-  /** 메일에 넣을 링크 */
+  /** 메일에 넣을 링크. structure === "roundtrip" 일 때 쓴다 */
+  deepLink?: string;
+  /** structure === "oneways" 일 때만 채운다. 각 편도의 가격 */
+  legPrices?: { out: number; in: number };
+  /** structure === "oneways" 일 때만. 가는 편을 사는 링크 */
+  outboundDeepLink?: string;
+  /** structure === "oneways" 일 때만. 오는 편을 사는 링크 */
+  inboundDeepLink?: string;
+}
+
+/**
+ * 편도 한 장. 왕복 Quote 와 달리 구간이 하나뿐이다.
+ * Task 15 는 이 타입과 판정 로직만 완성한다 — 실제 편도 조회(네이버)는 Task 16.
+ */
+export interface LegQuote {
+  source: SourceName;
+  /** "out" = 가는 편(ICN→GUM), "in" = 오는 편(GUM→ICN) */
+  direction: "out" | "in";
+  /** 3인 총액 KRW */
+  totalPrice: number;
+  leg: Leg;
   deepLink?: string;
 }
 
@@ -56,4 +85,9 @@ export interface SourceResult {
 export interface Source {
   name: SourceName;
   fetchQuotes(q: SearchQuery): Promise<Quote[]>;
+  /**
+   * 편도 조회. 선택 구현이다 — 구현한 소스만 편도 2장 비교에 참여하고,
+   * 구현하지 않은 소스는 조용히 건너뛴다. Task 16 이 네이버에 붙인다.
+   */
+  fetchLegQuotes?(q: SearchQuery, direction: "out" | "in"): Promise<LegQuote[]>;
 }

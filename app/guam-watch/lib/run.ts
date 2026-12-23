@@ -1,8 +1,8 @@
 import { BROKEN_AFTER_FAILURES, QUERY, WATCH_UNTIL } from "./config";
-import { cheapest, cheapestBySource, filterQuotes } from "./filter";
+import { cheapest, cheapestBySource, cheapestLegQuote, filterLegQuotes, filterQuotes } from "./filter";
 import { isNewLowest, recordRun, type History, type RunRecord } from "./history";
 import { buildBody, buildBrokenBody, buildBrokenSubject, buildSubject } from "./mail";
-import type { SearchQuery, Source, SourceName, SourceResult } from "./types";
+import type { LegQuote, Quote, SearchQuery, Source, SourceName, SourceResult } from "./types";
 
 /** 바깥 세계는 전부 주입받는다. 덕분에 네트워크·파일·메일 없이 흐름을 테스트한다 */
 export interface RunDeps {
@@ -44,6 +44,58 @@ export async function collect(sources: Source[], q: SearchQuery): Promise<Source
   return out;
 }
 
+/**
+ * fetchLegQuotes 를 구현한 소스만 한 방향을 조회한다. 구현하지 않은 소스는 조용히
+ * 건너뛴다 (선택 구현이라서다 — Task 16 이전까지는 아무 소스도 구현하지 않는다).
+ * 편도 조회 실패는 왕복 결과로 진행해야 하므로 예외를 삼킨다 — collect 와 달리
+ * failures 목록에 올리지 않는다. 편도는 왕복에 "추가로" 더 싼 길이 있는지 보는
+ * 보너스 경로이지, 핵심 조회가 아니다.
+ */
+async function collectLegs(
+  sources: Source[],
+  q: SearchQuery,
+  direction: "out" | "in",
+): Promise<LegQuote[]> {
+  const out: LegQuote[] = [];
+  for (const source of sources) {
+    if (!source.fetchLegQuotes) continue;
+    try {
+      out.push(...(await source.fetchLegQuotes(q, direction)));
+    } catch {
+      // 무시하고 다음 소스로. 왕복 결과는 이것과 무관하게 진행된다
+    }
+  }
+  return out;
+}
+
+/**
+ * 조건을 통과한 가는 편·오는 편 최저가를 "같은 소스 안에서만" 합쳐 Quote 를 만든다.
+ * 소스를 섞지 않는다 — 네이버 가는 편 + 트립닷컴 오는 편처럼 서로 다른 사이트에서
+ * 한 장씩 사는 것도 실제로는 가능하지만, 그러면 "어디서 사라"가 두 곳이 되어
+ * 메일이 복잡해진다. 1차는 소스 교차 합성을 하지 않는다.
+ */
+function composeOneways(outs: LegQuote[], ins: LegQuote[]): Quote[] {
+  const sources = new Set([...outs, ...ins].map((l) => l.source));
+  const quotes: Quote[] = [];
+  for (const source of sources) {
+    const out = cheapestLegQuote(outs.filter((l) => l.source === source));
+    const inn = cheapestLegQuote(ins.filter((l) => l.source === source));
+    if (out === null || inn === null) continue;
+    quotes.push({
+      source,
+      structure: "oneways",
+      // 사용자가 실제로 지불할 금액이다 — 반올림 없이 두 편도 가격을 그대로 더한다
+      totalPrice: out.totalPrice + inn.totalPrice,
+      outbound: out.leg,
+      inbound: inn.leg,
+      legPrices: { out: out.totalPrice, in: inn.totalPrice },
+      outboundDeepLink: out.deepLink,
+      inboundDeepLink: inn.deepLink,
+    });
+  }
+  return quotes;
+}
+
 export async function runCheck(deps: RunDeps): Promise<void> {
   const at = nowKst(deps.now());
 
@@ -59,8 +111,20 @@ export async function runCheck(deps: RunDeps): Promise<void> {
   }
 
   const matched = filterQuotes(results.flatMap((r) => r.quotes));
-  const best = cheapest(matched);
-  deps.log(`조건 충족 ${matched.length}건${best ? `, 최저가 ${best.totalPrice}` : ""}`);
+  const roundtripBest = cheapest(matched);
+
+  // 편도 2장 비교. 왕복 조회와 완전히 별개 경로다 — 편도 조회가 없거나 실패해도
+  // 위의 matched/roundtripBest 는 전혀 영향받지 않는다
+  const outLegs = filterLegQuotes(await collectLegs(deps.sources, QUERY, "out"));
+  const inLegs = filterLegQuotes(await collectLegs(deps.sources, QUERY, "in"));
+  const onewayQuotes = composeOneways(outLegs, inLegs);
+
+  // 왕복과 편도 조합을 한 묶음으로 보고 최저가를 고른다 — 어느 구조든 싼 쪽이 이긴다
+  const best = cheapest([...matched, ...onewayQuotes]);
+  deps.log(
+    `조건 충족 ${matched.length}건(편도 조합 ${onewayQuotes.length}건)` +
+      `${best ? `, 최저가 ${best.totalPrice}(${best.structure})` : ""}`,
+  );
 
   const history = deps.readHistory();
   const prev = history.lowest?.quote.totalPrice ?? null;
@@ -111,7 +175,7 @@ export async function runCheck(deps: RunDeps): Promise<void> {
     try {
       await deps.sendMail(
         buildSubject(best.totalPrice, prev),
-        buildBody({ best, prev, perSource: run.perSource, failures, at }),
+        buildBody({ best, prev, roundtripPrice: roundtripBest?.totalPrice ?? null, perSource: run.perSource, failures, at }),
       );
       deps.log(`메일을 보냈습니다: ${best.totalPrice}`);
     } catch (e) {

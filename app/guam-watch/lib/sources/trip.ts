@@ -237,6 +237,7 @@ export function parseTrip(rows: TripRow[], q: SearchQuery): Quote[] {
   const deepLink = searchUrl(q);
   return rows.map((r) => ({
     source: "trip" as const,
+    structure: "roundtrip" as const,
     totalPrice: r.totalPrice,
     outbound: toOutboundLeg(r.outbound),
     inbound: toInboundLeg(r.inbound),
