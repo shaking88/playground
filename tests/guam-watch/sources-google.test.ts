@@ -107,6 +107,7 @@ describe("pickOutboundCandidates — 1단계 캡처본(google-outbound.json, 9�
   it("조건에 맞는 가는 편만 남긴다 — 실측상 09:50 대한항공 직항 하나뿐이다", () => {
     expect(candidates).toHaveLength(1);
     expect(candidates[0].departTimeText).toBe("오전 9:50");
+    expect(candidates[0].arriveTimeText).toBe("오후 3:05");
     expect(candidates[0].leg.carrier).toBe("대한항공");
     expect(candidates[0].leg.stops).toBe(0);
     expect(candidates[0].leg.departAt).toBe("2027-02-23T09:50:00+09:00");

@@ -32,8 +32,14 @@ export type GoogleRow = string[];
 /** 가는 편 후보 하나 — 클릭해서 2단계로 넘어갈 가치가 있는지 이미 판단이 끝난 상태 */
 export interface OutboundCandidate {
   leg: Leg;
-  /** 화면에서 이 카드를 다시 찾아 클릭하기 위한 원본 출발 시각 문자열 (예: "오전 9:50") */
+  /** 화면에서 이 카드를 다시 찾기 위한 원본 출발 시각 문자열 (예: "오전 9:50") */
   departTimeText: string;
+  /**
+   * 원본 도착 시각 문자열 (예: "오후 3:05"). 출발 시각만으로는 카드를 특정하지
+   * 못한다 — 같은 분에 출발하는 다른 항공사·경유 조합이 있을 수 있다(코드셰어 등).
+   * 그래서 클릭할 때 출발·도착 시각을 함께 본다(trip.ts 의 clickOutboundCard 와 같은 방식).
+   */
+  arriveTimeText: string;
 }
 
 function pad(n: number): string {
@@ -84,6 +90,7 @@ function applyOffset(date: string, n: number): string {
 
 interface ParsedCard {
   departTimeText: string;
+  arriveTimeText: string;
   depart: KoreanTime;
   arrive: KoreanTime;
   carrier: string;
@@ -138,6 +145,7 @@ function parseCard(row: GoogleRow): ParsedCard {
 
   return {
     departTimeText,
+    arriveTimeText,
     depart: parseKoreanTime(departTimeText),
     arrive: parseKoreanTime(arriveTimeText),
     carrier,
@@ -193,7 +201,7 @@ export function pickOutboundCandidates(rows: GoogleRow[], q: SearchQuery): Outbo
     const leg = toOutboundLeg(card, q);
     if (q.nonstopOnly && leg.stops !== 0) continue;
     if (!isWithinTimeWindow(leg)) continue;
-    out.push({ leg, departTimeText: card.departTimeText });
+    out.push({ leg, departTimeText: card.departTimeText, arriveTimeText: card.arriveTimeText });
   }
   return out;
 }
@@ -342,46 +350,70 @@ async function captureOutboundRows(page: Page, q: SearchQuery): Promise<GoogleRo
  * 실측 중 확인했듯 접근성 중복 문구 때문에 카드의 "자기 텍스트"가 압축 시각 하나로
  * 정확히 떨어지지 않는 세션이 있어(readRowsByTextPattern 주석 참고) exact 매칭이
  * 카드를 못 찾고 실패했다. 대신 readRowsByTextPattern 과 같은 방식(가격→조상 탐색)
- * 으로 카드 루트를 찾고, 그 카드의 "–" 앞 첫 시각 표기가 원하는 시각과 같은 것을
- * 골라 DOM 에서 직접 클릭한다 — role·exact 텍스트 어느 쪽에도 기대지 않는다.
+ * 으로 카드 루트를 찾고, DOM 에서 직접 클릭한다 — role·exact 텍스트 어느 쪽에도
+ * 기대지 않는다.
+ *
+ * 출발 시각만으로 카드를 고르지 않는다 — 같은 분에 출발하는 다른 항공사·경유
+ * 조합이 있을 수 있어(코드셰어 등) 출발 시각 하나만 보면 엉뚱한 카드를 조용히
+ * 클릭하고, 그 카드의 가는 편 정보와 뒤이어 읽은 오는 편 결과를 잘못 묶어버릴 수
+ * 있다 — 숫자는 그럴듯해 보이는데 실제로는 틀린, 가장 무서운 실패 모드다.
+ * trip.ts 의 clickOutboundCard 처럼 출발·도착 시각을 함께 봐서 카드를 특정한다.
+ * 그래도 둘 다 같은 카드가 여럿이면(진짜 동시간대 중복) 추측하지 않고 바로
+ * 실패시킨다 — 애매하면 멈춘다.
  */
-async function clickOutboundCard(page: Page, departTimeText: string): Promise<void> {
-  const clicked = await page.evaluate((target) => {
-    const PRICE_RE = /^₩[\d,]+$/;
-    const TIME_RE = /(오전|오후)\s*\d{1,2}:\d{2}(\+\d)?/g;
+async function clickOutboundCard(page: Page, departTimeText: string, arriveTimeText: string): Promise<void> {
+  const result = await page.evaluate(
+    ({ depart, arrive }) => {
+      const PRICE_RE = /^₩[\d,]+$/;
+      const TIME_RE = /(오전|오후)\s*\d{1,2}:\d{2}(\+\d)?/g;
 
-    const priceNodes = Array.from(document.querySelectorAll("body *")).filter((el) =>
-      PRICE_RE.test((el.textContent ?? "").trim()),
-    ) as HTMLElement[];
+      const priceNodes = Array.from(document.querySelectorAll("body *")).filter((el) =>
+        PRICE_RE.test((el.textContent ?? "").trim()),
+      ) as HTMLElement[];
 
-    const seen = new Set<HTMLElement>();
-    for (const leaf of priceNodes) {
-      let cur: HTMLElement | null = leaf;
-      for (let depth = 0; depth < 15 && cur; depth += 1) {
-        const text = cur.innerText ?? cur.textContent ?? "";
-        const matches = text.match(TIME_RE) ?? [];
-        if (matches.length >= 2) {
-          if (!seen.has(cur)) {
-            seen.add(cur);
-            const dashIdx = text.indexOf("–");
-            const before = dashIdx === -1 ? text : text.slice(0, dashIdx);
-            const firstMatch = (before.match(TIME_RE) ?? [])[0];
-            if (firstMatch === target) {
-              cur.scrollIntoView({ block: "center" });
-              cur.click();
-              return true;
+      const seen = new Set<HTMLElement>();
+      const matches: HTMLElement[] = [];
+      for (const leaf of priceNodes) {
+        let cur: HTMLElement | null = leaf;
+        for (let depth = 0; depth < 15 && cur; depth += 1) {
+          const text = cur.innerText ?? cur.textContent ?? "";
+          const timeMatches = text.match(TIME_RE) ?? [];
+          if (timeMatches.length >= 2) {
+            if (!seen.has(cur)) {
+              seen.add(cur);
+              const dashIdx = text.indexOf("–");
+              const before = dashIdx === -1 ? text : text.slice(0, dashIdx);
+              const after = dashIdx === -1 ? "" : text.slice(dashIdx + 1);
+              const firstDepart = (before.match(TIME_RE) ?? [])[0];
+              const firstArrive = (after.match(TIME_RE) ?? [])[0];
+              if (firstDepart === depart && firstArrive === arrive) {
+                matches.push(cur);
+              }
             }
+            break;
           }
-          break;
+          cur = cur.parentElement;
         }
-        cur = cur.parentElement;
       }
-    }
-    return false;
-  }, departTimeText);
 
-  if (!clicked) {
-    throw new Error(`구글 화면에서 가는 편(${departTimeText}) 카드를 찾지 못했습니다`);
+      if (matches.length === 1) {
+        matches[0].scrollIntoView({ block: "center" });
+        matches[0].click();
+        return "clicked";
+      }
+      if (matches.length === 0) return "not-found";
+      return "ambiguous";
+    },
+    { depart: departTimeText, arrive: arriveTimeText },
+  );
+
+  if (result === "not-found") {
+    throw new Error(`구글 화면에서 가는 편(${departTimeText} – ${arriveTimeText}) 카드를 찾지 못했습니다`);
+  }
+  if (result === "ambiguous") {
+    throw new Error(
+      `구글 화면에서 가는 편(${departTimeText} – ${arriveTimeText}) 카드가 여러 개 잡혀 특정할 수 없습니다`,
+    );
   }
 }
 
@@ -417,7 +449,7 @@ async function scrape(ctx: BrowserContext, q: SearchQuery): Promise<Quote[]> {
         await page.waitForTimeout(9_000);
       }
       await humanPause();
-      await clickOutboundCard(page, candidates[i].departTimeText);
+      await clickOutboundCard(page, candidates[i].departTimeText, candidates[i].arriveTimeText);
       const inboundRows = await captureInboundRows(page);
       quotes.push(...parseGoogle(candidates[i].leg, inboundRows, q));
     }
