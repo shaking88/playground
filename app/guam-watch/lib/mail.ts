@@ -46,9 +46,20 @@ export interface MailArgs {
   at: string;
 }
 
-export function buildSubject(price: number, prev: number | null): string {
-  if (prev === null) return `[괌 항공권] 감시 시작 ${won(price)}`;
-  return `[괌 항공권] 최저가 갱신 ${won(price)} (이전 ${won(prev)})`;
+/**
+ * 제목은 알림 미리보기에서 가장(때로는 유일하게) 보이는 자리다. structure 를
+ * 안 주면 왕복 그대로다 — 기존 호출부·테스트와 바이트 단위로 같아야 한다.
+ * oneways 면 "(편도 2장)" 을 금액 바로 뒤에 넣는다 — 미리보기가 중간에서
+ * 잘려도 "금액 + 편도 2장" 까지는 살아남아야 왕복으로 오인하지 않는다.
+ */
+export function buildSubject(
+  price: number,
+  prev: number | null,
+  structure: Quote["structure"] = "roundtrip",
+): string {
+  const tag = structure === "oneways" ? " (편도 2장)" : "";
+  if (prev === null) return `[괌 항공권] 감시 시작 ${won(price)}${tag}`;
+  return `[괌 항공권] 최저가 갱신 ${won(price)}${tag} (이전 ${won(prev)})`;
 }
 
 /**
@@ -77,7 +88,11 @@ function onewayNoticeLines(best: Quote, roundtripPrice: number | null): string[]
 export function buildBody(a: MailArgs): string {
   const lines: string[] = [];
 
-  lines.push(`성인 2 · 소아 1, 왕복 직항 총액 ${won(a.best.totalPrice)}`);
+  // 첫 줄은 미리보기에서 혼자 읽힐 수 있다 — "왕복"을 티켓 종류로 말하면
+  // 편도 2장 합계인데 왕복 가격처럼 읽혀서, 이 메일이 막으려던 실수(더 비싼
+  // 왕복 결제)를 그대로 유발한다. structure 별로 문구 자체를 다르게 둔다
+  const totalLabel = a.best.structure === "oneways" ? "편도 2장 합계" : "왕복 직항 총액";
+  lines.push(`성인 2 · 소아 1, ${totalLabel} ${won(a.best.totalPrice)}`);
   if (a.best.structure === "oneways") {
     lines.push(...onewayNoticeLines(a.best, a.roundtripPrice ?? null));
   }

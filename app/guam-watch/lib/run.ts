@@ -174,7 +174,7 @@ export async function runCheck(deps: RunDeps): Promise<void> {
   if (beats && best !== null) {
     try {
       await deps.sendMail(
-        buildSubject(best.totalPrice, prev),
+        buildSubject(best.totalPrice, prev, best.structure),
         buildBody({ best, prev, roundtripPrice: roundtripBest?.totalPrice ?? null, perSource: run.perSource, failures, at }),
       );
       deps.log(`메일을 보냈습니다: ${best.totalPrice}`);

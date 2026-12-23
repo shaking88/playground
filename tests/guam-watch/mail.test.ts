@@ -36,6 +36,21 @@ describe("buildSubject", () => {
   it("첫 실행은 기준점임을 밝힌다", () => {
     expect(buildSubject(2_338_900, null)).toBe("[괌 항공권] 감시 시작 ₩2,338,900");
   });
+
+  // 제목은 가장 먼저(알림 미리보기에서는 유일하게) 읽히는 자리다. 편도 2장
+  // 조합인데 왕복 문구와 구분이 안 되면, 이 메일이 막으려던 바로 그 실수
+  // (더 비싼 왕복을 결제)를 유발한다
+  it("structure 가 oneways 면 편도 2장임을 제목에도 밝힌다", () => {
+    const subject = buildSubject(2_245_100, 2_293_700, "oneways");
+    expect(subject).toContain("₩2,245,100");
+    expect(subject).toContain("편도 2장");
+  });
+
+  it("structure 를 안 주면 기존 왕복 제목과 바이트까지 동일하다", () => {
+    expect(buildSubject(2_338_900, 2_410_000, "roundtrip")).toBe(
+      "[괌 항공권] 최저가 갱신 ₩2,338,900 (이전 ₩2,410,000)",
+    );
+  });
 });
 
 describe("buildBody", () => {
@@ -233,6 +248,23 @@ describe("buildBody — 편도 2장 조합", () => {
     expect(body).toContain("편도 2장");
   });
 
+  // 알림 미리보기는 보통 첫 줄까지만 보인다. 그 줄만 떼어 읽어도 "왕복"
+  // 티켓값으로 오해하면 안 된다 — ★ 줄은 다음 줄이라 미리보기에서 안 보일 수 있다
+  it("첫 줄이 편도임을 밝히고 왕복을 티켓 종류로 말하지 않는다", () => {
+    const body = buildBody({
+      best: onewayBest,
+      prev: null,
+      roundtripPrice: 2_293_700,
+      perSource: { naver: null, skyscanner: null, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    const firstLine = body.split("\n")[0];
+    expect(firstLine).toContain("편도");
+    expect(firstLine).toContain("2,245,100");
+    expect(firstLine).not.toContain("왕복");
+  });
+
   it("structure 가 roundtrip 이면 기존 문구 그대로다 (편도 문구가 섞이지 않는다)", () => {
     const body = buildBody({
       best,
@@ -243,6 +275,8 @@ describe("buildBody — 편도 2장 조합", () => {
     });
     expect(body).not.toContain("편도 2장");
     expect(body).not.toContain("★");
+    // 첫 줄은 기존 그대로다 — 왕복 경로는 바이트 하나도 안 바뀐다
+    expect(body.split("\n")[0]).toBe("성인 2 · 소아 1, 왕복 직항 총액 ₩2,338,900");
   });
 });
 
