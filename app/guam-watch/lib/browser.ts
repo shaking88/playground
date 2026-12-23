@@ -11,6 +11,8 @@ export async function withBrowser<T>(
 ): Promise<T> {
   const ctx = await chromium.launchPersistentContext(PROFILE_DIR, {
     channel: "chrome",
+    // headless: false 를 유지해야 한다 — 헤드리스 Chrome 이 봇 탐지에 훨씬 잘 걸린다.
+    // 여기서 "고쳐서" headless: true 로 만들면 모든 브라우저 소스가 조용히 깨진다.
     headless: false,
     viewport: { width: 1440, height: 900 },
     locale: "ko-KR",

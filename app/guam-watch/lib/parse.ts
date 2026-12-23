@@ -6,7 +6,11 @@ export function parsePrice(text: string): number {
   return Number(text.replace(/[^0-9]/g, ""));
 }
 
-/** "직항" → 0, "경유 1회" → 1. 알 수 없으면 경유로 친다 */
+/**
+ * "직항" → 0, "경유 1회" → 1. 알 수 없으면 경유로 친다.
+ * 불명시 경유로 보는 게 안전하다 — 필터가 그 항공편을 떨어뜨리고,
+ * 반대로 직항으로 가정하면 조건 위반 항공편이 통과한다.
+ */
 export function parseStops(text: string): number {
   if (text.includes("직항")) return 0;
   const n = text.match(/(\d+)/);
