@@ -121,6 +121,49 @@ describe("buildBody", () => {
     });
     expect(body).not.toContain("조회 실패");
   });
+
+  it("조회되지 않은 소스와 실패한 소스를 구분한다", () => {
+    const body = buildBody({
+      best,
+      prev: null,
+      perSource: { naver: 2_350_000, skyscanner: 2_338_900, trip: null, google: null },
+      failures: ["google"],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    // 트립닷컴은 조회됐지만 결과가 없음
+    expect(body).toContain("트립닷컴: 없음");
+    // 구글은 조회 실패
+    expect(body).toContain("구글 항공권: 조회 실패");
+  });
+
+  it("경유가 있는 편은 직항이 아니라 경유 횟수를 적는다", () => {
+    const connecting: Quote = {
+      source: "skyscanner",
+      totalPrice: 2_338_900,
+      outbound: {
+        carrier: "대한항공",
+        departAt: "2027-02-23T09:50:00+09:00",
+        arriveAt: "2027-02-23T14:05:00+09:00",
+        stops: 1,
+      },
+      inbound: {
+        carrier: "대한항공",
+        departAt: "2027-02-28T15:50:00+09:00",
+        arriveAt: "2027-02-28T20:40:00+09:00",
+        stops: 0,
+      },
+      deepLink: "https://www.skyscanner.co.kr/transport/flights/icn/gum/270223/270228/",
+    };
+    const body = buildBody({
+      best: connecting,
+      prev: null,
+      perSource: { naver: null, skyscanner: 2_338_900, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    expect(body).toContain("대한항공 경유 1회");
+    expect(body).toContain("대한항공 직항");
+  });
 });
 
 describe("buildBrokenSubject / buildBrokenBody", () => {

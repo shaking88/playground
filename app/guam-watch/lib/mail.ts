@@ -24,9 +24,10 @@ function stamp(iso: string): string {
   return `${date.slice(5)}(${wd}) ${time.slice(0, 5)}`;
 }
 
-function legLine(iso1: string, from: string, iso2: string, to: string, carrier: string): string {
+function legLine(iso1: string, from: string, iso2: string, to: string, carrier: string, stops: number): string {
   const [, time2] = iso2.split("T");
-  return `  ${stamp(iso1)} ${from} → ${time2.slice(0, 5)} ${to}  ${carrier} 직항`;
+  const connectionStr = stops === 0 ? "직항" : `경유 ${stops}회`;
+  return `  ${stamp(iso1)} ${from} → ${time2.slice(0, 5)} ${to}  ${carrier} ${connectionStr}`;
 }
 
 export interface MailArgs {
@@ -57,10 +58,10 @@ export function buildBody(a: MailArgs): string {
 
   lines.push("일정 (모두 한국 시간 기준)");
   lines.push(
-    legLine(a.best.outbound.departAt, QUERY.from, a.best.outbound.arriveAt, QUERY.to, a.best.outbound.carrier),
+    legLine(a.best.outbound.departAt, QUERY.from, a.best.outbound.arriveAt, QUERY.to, a.best.outbound.carrier, a.best.outbound.stops),
   );
   lines.push(
-    legLine(a.best.inbound.departAt, QUERY.to, a.best.inbound.arriveAt, QUERY.from, a.best.inbound.carrier),
+    legLine(a.best.inbound.departAt, QUERY.to, a.best.inbound.arriveAt, QUERY.from, a.best.inbound.carrier, a.best.inbound.stops),
   );
   lines.push("");
 
@@ -71,7 +72,12 @@ export function buildBody(a: MailArgs): string {
   lines.push("사이트별 최저가");
   for (const name of Object.keys(SOURCE_LABEL) as SourceName[]) {
     const price = a.perSource[name];
-    lines.push(`  ${SOURCE_LABEL[name]}: ${price == null ? "없음" : won(price)}`);
+    const isFailed = a.failures.includes(name);
+    if (isFailed) {
+      lines.push(`  ${SOURCE_LABEL[name]}: 조회 실패`);
+    } else {
+      lines.push(`  ${SOURCE_LABEL[name]}: ${price == null ? "없음" : won(price)}`);
+    }
   }
 
   if (a.failures.length > 0) {
