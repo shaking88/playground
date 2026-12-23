@@ -1,0 +1,118 @@
+import nodemailer from "nodemailer";
+import { MAIL_TO, QUERY } from "./config";
+import type { Quote, SourceName } from "./types";
+
+/** 메일에 쓰는 소스 표시 이름 */
+const SOURCE_LABEL: Record<SourceName, string> = {
+  naver: "네이버 항공권",
+  skyscanner: "스카이스캐너",
+  trip: "트립닷컴",
+  google: "구글 항공권",
+};
+
+const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+
+function won(n: number): string {
+  return `₩${n.toLocaleString("ko-KR")}`;
+}
+
+/** KST ISO 에서 "MM-DD(요일) HH:MM" 을 뽑는다. 머신 시간대와 무관하게 문자열만 읽는다 */
+function stamp(iso: string): string {
+  const [date, time] = iso.split("T");
+  const [y, m, d] = date.split("-").map(Number);
+  const wd = WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${date.slice(5)}(${wd}) ${time.slice(0, 5)}`;
+}
+
+function legLine(iso1: string, from: string, iso2: string, to: string, carrier: string): string {
+  const [, time2] = iso2.split("T");
+  return `  ${stamp(iso1)} ${from} → ${time2.slice(0, 5)} ${to}  ${carrier} 직항`;
+}
+
+export interface MailArgs {
+  best: Quote;
+  /** 직전 역대 최저가. 첫 실행이면 null */
+  prev: number | null;
+  perSource: Partial<Record<SourceName, number | null>>;
+  failures: SourceName[];
+  /** 실행 시각 KST ISO */
+  at: string;
+}
+
+export function buildSubject(price: number, prev: number | null): string {
+  if (prev === null) return `[괌 항공권] 감시 시작 ${won(price)}`;
+  return `[괌 항공권] 최저가 갱신 ${won(price)} (이전 ${won(prev)})`;
+}
+
+export function buildBody(a: MailArgs): string {
+  const lines: string[] = [];
+
+  lines.push(`성인 2 · 소아 1, 왕복 직항 총액 ${won(a.best.totalPrice)}`);
+  if (a.prev !== null) {
+    lines.push(`이전 최저가보다 ${(a.prev - a.best.totalPrice).toLocaleString("ko-KR")}원 내렸습니다.`);
+  } else {
+    lines.push("감시를 시작합니다. 앞으로는 이 값보다 쌀 때만 메일이 옵니다.");
+  }
+  lines.push("");
+
+  lines.push("일정 (모두 한국 시간 기준)");
+  lines.push(
+    legLine(a.best.outbound.departAt, QUERY.from, a.best.outbound.arriveAt, QUERY.to, a.best.outbound.carrier),
+  );
+  lines.push(
+    legLine(a.best.inbound.departAt, QUERY.to, a.best.inbound.arriveAt, QUERY.from, a.best.inbound.carrier),
+  );
+  lines.push("");
+
+  lines.push(`찾은 곳: ${SOURCE_LABEL[a.best.source]}`);
+  if (a.best.deepLink) lines.push(a.best.deepLink);
+  lines.push("");
+
+  lines.push("사이트별 최저가");
+  for (const name of Object.keys(SOURCE_LABEL) as SourceName[]) {
+    const price = a.perSource[name];
+    lines.push(`  ${SOURCE_LABEL[name]}: ${price == null ? "없음" : won(price)}`);
+  }
+
+  if (a.failures.length > 0) {
+    lines.push("");
+    lines.push(`조회 실패: ${a.failures.map((f) => SOURCE_LABEL[f]).join(", ")}`);
+    lines.push("해당 사이트는 이번 비교에서 빠졌습니다.");
+  }
+
+  return lines.join("\n");
+}
+
+export function buildBrokenSubject(): string {
+  return "[괌 항공권] 조회가 깨졌습니다";
+}
+
+export function buildBrokenBody(failures: SourceName[], since: string): string {
+  return [
+    `${since.slice(0, 10)} 부터 네 사이트 모두 연속으로 조회에 실패하고 있습니다.`,
+    "",
+    `실패한 곳: ${failures.map((f) => SOURCE_LABEL[f]).join(", ")}`,
+    "",
+    "사이트가 개편됐거나 봇 차단에 걸렸을 가능성이 큽니다.",
+    "복구될 때까지 이 메일은 다시 보내지 않습니다.",
+  ].join("\n");
+}
+
+/**
+ * Gmail SMTP 로 보낸다. 접속 정보는 .env.local 에서 온다.
+ * 값이 없으면 조회를 시작하기 전에 알아야 하므로 여기서 바로 던진다.
+ */
+export async function sendMail(subject: string, body: string): Promise<void> {
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD;
+  if (!user || !pass) {
+    throw new Error("GMAIL_USER / GMAIL_APP_PASSWORD 가 비어 있습니다 (.env.local 확인)");
+  }
+
+  const transport = nodemailer.createTransport({
+    service: "gmail",
+    auth: { user, pass },
+  });
+
+  await transport.sendMail({ from: user, to: MAIL_TO, subject, text: body });
+}
