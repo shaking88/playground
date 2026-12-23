@@ -1,0 +1,77 @@
+[
+  {
+    "outbound": {
+      "carrier": "대한항공",
+      "departDateTime": "2027-02-23 09:50:00",
+      "arriveDateTime": "2027-02-23 15:05:00",
+      "stops": 0
+    },
+    "inbound": {
+      "carrier": "대한항공",
+      "departDateTime": "2027-02-28 16:50:00",
+      "arriveDateTime": "2027-02-28 20:40:00",
+      "stops": 0
+    },
+    "totalPrice": 2404400
+  },
+  {
+    "outbound": {
+      "carrier": "대한항공",
+      "departDateTime": "2027-02-23 19:45:00",
+      "arriveDateTime": "2027-02-24 01:00:00",
+      "stops": 0
+    },
+    "inbound": {
+      "carrier": "대한항공",
+      "departDateTime": "2027-02-28 02:40:00",
+      "arriveDateTime": "2027-02-28 06:30:00",
+      "stops": 0
+    },
+    "totalPrice": 1728600
+  },
+  {
+    "outbound": {
+      "carrier": "에어서울",
+      "departDateTime": "2027-02-23 19:25:00",
+      "arriveDateTime": "2027-02-24 01:00:00",
+      "stops": 0
+    },
+    "inbound": {
+      "carrier": "에어서울",
+      "departDateTime": "2027-02-28 02:00:00",
+      "arriveDateTime": "2027-02-28 05:50:00",
+      "stops": 0
+    },
+    "totalPrice": 2728000
+  },
+  {
+    "outbound": {
+      "carrier": "대한항공",
+      "departDateTime": "2027-02-23 17:40:00",
+      "arriveDateTime": "2027-02-24 01:40:00",
+      "stops": 1
+    },
+    "inbound": {
+      "carrier": "대한항공",
+      "departDateTime": "2027-02-28 02:50:00",
+      "arriveDateTime": "2027-02-28 09:50:00",
+      "stops": 1
+    },
+    "totalPrice": 2054300
+  },
+  {
+    "outbound": {
+      "carrier": "필리핀항공",
+      "departDateTime": "2027-02-23 07:30:00",
+      "arriveDateTime": "2027-02-24 04:00:00",
+      "stops": 1
+    },
+    "inbound": {
+      "carrier": "트리니티항공",
+      "departDateTime": "2027-02-28 16:15:00",
+      "arriveDateTime": "2027-03-01 01:20:00",
+      "stops": 1
+    },
+    "totalPrice": 3231300
+  }
+]

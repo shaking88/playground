@@ -1,0 +1,238 @@
+{
+  "basicInfo": {
+    "searchCondition": {
+      "orderBy": "Score",
+      "direction": true,
+      "searchJourneys": [
+        {
+          "journeyNo": 1,
+          "departCity": {
+            "code": "SEL",
+            "name": "서울",
+            "enName": "Seoul",
+            "region": "KR",
+            "timeZone": 9,
+            "cityId": 274,
+            "international": true,
+            "airportList": [
+              "GMP",
+              "ICN"
+            ],
+            "hkMaTwCity": false
+          },
+          "arriveCity": {
+            "code": "GUM",
+            "name": "괌",
+            "enName": "Guam",
+            "region": "GU",
+            "timeZone": 10,
+            "cityId": 753,
+            "international": true,
+            "airportList": [
+              "GUM"
+            ],
+            "hkMaTwCity": false
+          },
+          "departDate": "2027-02-23"
+        },
+        {
+          "journeyNo": 2,
+          "departCity": {
+            "code": "GUM",
+            "name": "괌",
+            "enName": "Guam",
+            "region": "GU",
+            "timeZone": 10,
+            "cityId": 753,
+            "international": true,
+            "airportList": [
+              "GUM"
+            ],
+            "hkMaTwCity": false
+          },
+          "arriveCity": {
+            "code": "SEL",
+            "name": "서울",
+            "enName": "Seoul",
+            "region": "KR",
+            "timeZone": 9,
+            "cityId": 274,
+            "international": true,
+            "airportList": [
+              "GMP",
+              "ICN"
+            ],
+            "hkMaTwCity": false
+          },
+          "departDate": "2027-02-28"
+        }
+      ],
+      "selectJourneyList": [],
+      "filterCondition": []
+    }
+  },
+  "itineraryList": [
+    {
+      "journeyList": [
+        {
+          "journeyNo": 1,
+          "transSectionList": [
+            {
+              "departDateTime": "2027-02-23 09:50:00",
+              "arriveDateTime": "2027-02-23 15:05:00",
+              "departPoint": {
+                "airportCode": "ICN"
+              },
+              "arrivePoint": {
+                "airportCode": "GUM"
+              },
+              "flightInfo": {
+                "airlineCode": "KE",
+                "flightNo": "KE415"
+              }
+            }
+          ]
+        }
+      ],
+      "policies": [
+        {
+          "price": {
+            "totalPrice": 1728600
+          }
+        }
+      ]
+    },
+    {
+      "journeyList": [
+        {
+          "journeyNo": 1,
+          "transSectionList": [
+            {
+              "departDateTime": "2027-02-23 19:45:00",
+              "arriveDateTime": "2027-02-24 01:00:00",
+              "departPoint": {
+                "airportCode": "ICN"
+              },
+              "arrivePoint": {
+                "airportCode": "GUM"
+              },
+              "flightInfo": {
+                "airlineCode": "KE",
+                "flightNo": "KE417"
+              }
+            }
+          ]
+        }
+      ],
+      "policies": [
+        {
+          "price": {
+            "totalPrice": 1468800
+          }
+        }
+      ]
+    },
+    {
+      "journeyList": [
+        {
+          "journeyNo": 1,
+          "transSectionList": [
+            {
+              "departDateTime": "2027-02-23 17:40:00",
+              "arriveDateTime": "2027-02-23 18:45:00",
+              "departPoint": {
+                "airportCode": "GMP"
+              },
+              "arrivePoint": {
+                "airportCode": "PUS"
+              },
+              "flightInfo": {
+                "airlineCode": "KE",
+                "flightNo": "KE1835"
+              }
+            },
+            {
+              "departDateTime": "2027-02-23 20:40:00",
+              "arriveDateTime": "2027-02-24 01:40:00",
+              "departPoint": {
+                "airportCode": "PUS"
+              },
+              "arrivePoint": {
+                "airportCode": "GUM"
+              },
+              "flightInfo": {
+                "airlineCode": "KE",
+                "flightNo": "KE5777"
+              }
+            }
+          ]
+        }
+      ],
+      "policies": [
+        {
+          "price": {
+            "totalPrice": 2054300
+          }
+        }
+      ]
+    },
+    {
+      "journeyList": [
+        {
+          "journeyNo": 1,
+          "transSectionList": [
+            {
+              "departDateTime": "2027-02-23 07:20:00",
+              "arriveDateTime": "2027-02-23 09:15:00",
+              "departPoint": {
+                "airportCode": "ICN"
+              },
+              "arrivePoint": {
+                "airportCode": "KIX"
+              },
+              "flightInfo": {
+                "airlineCode": "KE",
+                "flightNo": "KE729"
+              }
+            },
+            {
+              "departDateTime": "2027-02-23 11:05:00",
+              "arriveDateTime": "2027-02-23 15:45:00",
+              "departPoint": {
+                "airportCode": "KIX"
+              },
+              "arrivePoint": {
+                "airportCode": "GUM"
+              },
+              "flightInfo": {
+                "airlineCode": "UA",
+                "flightNo": "UA150"
+              }
+            }
+          ]
+        }
+      ],
+      "policies": [
+        {
+          "price": {
+            "totalPrice": 7149200
+          }
+        }
+      ]
+    }
+  ],
+  "airlineList": [
+    {
+      "code": "KE",
+      "name": "대한항공",
+      "allianceCode": "ST",
+      "lcc": false
+    },
+    {
+      "code": "UA",
+      "name": "유나이티드항공",
+      "allianceCode": "SA",
+      "lcc": false
+    }
+  ]
+}
