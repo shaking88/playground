@@ -3221,6 +3221,209 @@ git commit -m "guam-watch: 스카이스캐너 소스"
 ---
 
 
+### Task 15: 편도 2장 비교 — 타입·필터·판정 (가짜 소스로 먼저)
+
+사용자가 "편도로 각각 사서 더 싸면 그렇게도 산다"고 요청했고, 실측으로 **같은 항공편인데
+편도 2장이 ₩48,600 싼 것**을 확인했다 (왕복 2,293,700 vs 편도 1,121,600 + 1,123,500 = 2,245,100).
+
+Task 6 에서 통한 방식을 그대로 쓴다 — **판정 로직을 가짜 편도 소스로 먼저 완성**하고, Task 16 이
+네이버 실제 조회를 꽂는다. 그래야 깨졌을 때 조회 문제인지 판정 문제인지 분명해진다.
+
+**Files:**
+- Modify: `app/guam-watch/lib/types.ts` (`Quote.structure`, `LegQuote` 추가)
+- Modify: `app/guam-watch/lib/filter.ts` (`filterLegQuotes`, `cheapestLegQuote`)
+- Modify: `app/guam-watch/lib/run.ts` (편도 합성 + 구조 비교)
+- Modify: `app/guam-watch/lib/mail.ts` (어느 구조로 사야 하는지 표기)
+- Modify: `app/guam-watch/lib/history.ts` (기존 기록 호환)
+- Test: `tests/guam-watch/filter.test.ts`, `run.test.ts`, `mail.test.ts` 보강
+
+**Interfaces:**
+- Produces: `LegQuote` 타입, `Quote.structure: "roundtrip" | "oneways"`,
+  `filterLegQuotes(legs: LegQuote[]): LegQuote[]`, `cheapestLegQuote(legs: LegQuote[]): LegQuote | null`,
+  `Source.fetchLegQuotes?(q, direction): Promise<LegQuote[]>` (선택 구현)
+
+- [ ] **Step 1: 타입 설계**
+
+```ts
+/** 편도 한 장. 왕복 Quote 와 달리 구간이 하나다 */
+export interface LegQuote {
+  source: SourceName;
+  /** "out" = 가는 편(ICN→GUM), "in" = 오는 편(GUM→ICN) */
+  direction: "out" | "in";
+  /** 3인 총액 KRW */
+  totalPrice: number;
+  leg: Leg;
+  deepLink?: string;
+}
+```
+
+`Quote` 에 구매 구조를 더한다. **기본값을 주지 말고 필수로 둔다** — 어느 쪽으로 사야 싼지를
+메일에 적지 않으면 사용자가 비싼 쪽을 사게 되고, 그러면 이 기능의 목적 자체가 무너진다.
+
+```ts
+export interface Quote {
+  source: SourceName;
+  /** 구매 구조. "oneways" 는 편도 두 장을 합친 것이다 */
+  structure: "roundtrip" | "oneways";
+  totalPrice: number;
+  outbound: Leg;
+  inbound: Leg;
+  deepLink?: string;
+  /** structure === "oneways" 일 때만. 각 편도의 가격과 링크 */
+  legPrices?: { out: number; in: number };
+  outboundDeepLink?: string;
+  inboundDeepLink?: string;
+}
+```
+
+`structure` 를 필수로 만들면 기존 소스 넷이 전부 컴파일 에러가 난다 — 그게 의도다. 각 소스에
+`structure: "roundtrip"` 을 한 줄씩 박아 넣으면 된다. 타입 검사기가 빠뜨린 곳을 잡아준다.
+
+**기존 기록 호환:** `data/guam-history.json` 에 이미 `structure` 없는 `Quote` 가 쌓여 있다.
+`history.ts` 의 읽기에서 `structure` 가 없으면 `"roundtrip"` 으로 채운다. 이건 읽기 경로의
+하위 호환이지 타입 기본값이 아니다 — 새로 만드는 쪽은 반드시 명시해야 한다.
+
+- [ ] **Step 2: 필터 보강 — 실패하는 테스트 먼저**
+
+`filterLegQuotes` 는 편도 한 장에 `legOk` 를 적용한다. **`legOk` 를 새로 쓰지 말고 재사용한다** —
+직항·시각·당일 도착 규칙이 두 군데로 갈라지면 언젠가 어긋난다.
+
+`tests/guam-watch/filter.test.ts` 에 추가할 것:
+
+- 가는 편 편도: 07:00 이후 출발·당일 22:00 이전 도착·직항이면 통과
+- 06:59 출발 편도는 탈락 (왕복과 같은 경계)
+- 다음날 도착 편도는 탈락
+- 경유 편도는 탈락
+- `cheapestLegQuote` 가 정렬 안 된 목록에서 최저가를 고른다
+- 빈 목록이면 `null`
+
+- [ ] **Step 3: 필터 구현**
+
+```ts
+/** 편도 목록에서 조건을 만족하는 것만 남긴다. 규칙은 legOk 하나만 쓴다 */
+export function filterLegQuotes(legs: LegQuote[]): LegQuote[] {
+  return legs.filter((l) => legOk(l.leg)).sort((a, b) => a.totalPrice - b.totalPrice);
+}
+
+export function cheapestLegQuote(legs: LegQuote[]): LegQuote | null {
+  return legs.reduce<LegQuote | null>(
+    (best, l) => (best === null || l.totalPrice < best.totalPrice ? l : best),
+    null,
+  );
+}
+```
+
+- [ ] **Step 4: 편도 합성과 구조 비교 — 실패하는 테스트 먼저**
+
+`run.ts` 가 할 일이 늘어난다. `RunDeps` 에 편도 수집을 더한다.
+
+`tests/guam-watch/run.test.ts` 에 추가할 것:
+
+- 편도 합이 왕복보다 싸면 최저가가 편도 조합이 되고 `structure === "oneways"` 다
+- 왕복이 더 싸면 `structure === "roundtrip"` 이다
+- 한쪽 방향만 조건 통과하면 편도 조합을 만들지 않는다 (가는 편만 있고 오는 편이 없으면 성립 불가)
+- 편도 조회가 실패해도 왕복 결과로 진행한다
+- 합성된 편도 Quote 의 `totalPrice` 가 두 편도 합과 정확히 같다
+
+합성 규칙: 조건 통과한 가는 편 최저 + 조건 통과한 오는 편 최저. **소스를 섞지 않는다** —
+서로 다른 사이트에서 한 장씩 사는 건 실제로 가능하지만, 그러면 "어디서 사라"가 두 곳이 되어
+메일이 복잡해진다. 1차는 같은 소스 안에서만 합성하고, 소스 교차 합성은 하지 않는다.
+
+- [ ] **Step 5: 합성 구현**
+
+`runCheck` 흐름에 편도 갈래를 더한다. 기존 왕복 흐름은 건드리지 않는다.
+
+1. 소스별로 `fetchLegQuotes` 가 있으면 양방향을 조회한다 (없는 소스는 건너뛴다)
+2. 방향별로 `filterLegQuotes` 를 적용한다
+3. 같은 소스 안에서 `cheapestLegQuote(out)` + `cheapestLegQuote(in)` 둘 다 있으면 합성 `Quote` 를 만든다
+4. 왕복 `Quote[]` 와 합성 `Quote[]` 를 합쳐 `cheapest` 로 최저가를 고른다
+
+- [ ] **Step 6: 메일 보강 — 실패하는 테스트 먼저**
+
+`tests/guam-watch/mail.test.ts` 에 추가할 것:
+
+- `structure === "oneways"` 면 본문에 **"편도 2장으로 따로 사세요"** 취지가 분명히 적힌다
+- 각 편도의 금액과 합이 적힌다
+- 왕복 대비 얼마나 싼지 적힌다 (왕복 값이 있을 때)
+- `structure === "roundtrip"` 이면 기존 문구 그대로다 (기존 테스트가 깨지지 않아야 한다)
+
+- [ ] **Step 7: 메일 구현**
+
+구매 구조를 제목이 아니라 본문 맨 위에 둔다. 제목은 금액이 핵심이다.
+
+```
+성인 2 · 소아 1, 왕복 직항 총액 ₩2,245,100
+★ 편도 2장을 따로 사야 이 가격입니다 (왕복 1장이면 ₩2,293,700, ₩48,600 비쌈)
+  가는 편 ₩1,121,600
+  오는 편 ₩1,123,500
+```
+
+- [ ] **Step 8: 가짜 편도 소스로 전체 확인**
+
+`npm test && npx tsc --noEmit`. 이 시점에 실제 편도 조회는 아직 없다 — 판정 로직만 완성됐다.
+
+- [ ] **Step 9: 커밋**
+
+```bash
+git add app/guam-watch/lib tests/guam-watch
+git commit -m "guam-watch: 편도 2장 비교 로직 (타입·필터·판정·메일)"
+```
+
+---
+
+### Task 16: 네이버 편도 조회
+
+Task 15 가 만든 자리에 실제 조회를 꽂는다.
+
+**Files:**
+- Modify: `app/guam-watch/lib/sources/naver.ts`
+- Create: `tests/guam-watch/fixtures/naver-oneway-out.json`, `naver-oneway-in.json`
+- Test: `tests/guam-watch/sources-naver.test.ts` 보강
+
+**Interfaces:**
+- Consumes: Task 15의 `LegQuote`·`filterLegQuotes`
+- Produces: `naverSource.fetchLegQuotes`, `parseNaverLegs(raw, q, direction): LegQuote[]`
+
+실측으로 확인된 사실 (`.superpowers/.../capture/probe-oneway.ts` 로 재현 가능):
+
+- 요청은 왕복과 같은 엔드포인트·헤더에 **`tripType: "OW"`, `itineraries` 1개**만 다르다
+- 응답 구조는 왕복과 동일하되 `fareMappings[].itineraryIds` 가 `"-"` 조인 없는 **단일 id** 다
+- `referer` 는 `https://flight.naver.com/flights/international/{FROM}-{TO}-{YYYYMMDD}?adult=2&child=1&infant=0&fareType=Y`
+- 총액은 왕복과 같은 규칙: `adult.totalFare × 성인 + child.totalFare × 소아`
+
+실측값 (2026-12-23, 직항, 성인2 소아1, 3인 총액):
+
+| 구간 | 조건 | 3인 총액 | 항공편 |
+|---|---|---|---|
+| ICN→GUM 02-23 | 탈락 | 1,047,300 | 대한항공 19:45 → 익일 00:00 |
+| ICN→GUM 02-23 | **통과** | **1,121,600** | 대한항공 09:50 → 14:05 |
+| ICN→GUM 02-23 | 탈락 | 1,464,000 | 에어서울 19:25 → 익일 00:00 |
+| GUM→ICN 02-28 | 탈락 | 1,034,600 | 대한항공 01:40 → 06:30 |
+| GUM→ICN 02-28 | **통과** | **1,123,500** | 대한항공 15:50 → 20:40 |
+| GUM→ICN 02-28 | 탈락 | 1,130,300 | 에어서울 01:00 → 05:50 |
+
+- [ ] **Step 1: 픽스처 뜨기**
+
+`probe-oneway.ts` 를 참고해 양방향 응답을 받아, 네이버 왕복 픽스처와 같은 방식으로 깎는다
+(`status` 는 필요한 필드만, `itineraries` 전부, `fareMappings` 는 요금 3개씩).
+
+- [ ] **Step 2: 실패하는 테스트 작성**
+
+픽스처만 쓴다. 위 표의 값을 그대로 단언한다. **RED 는 단언 실패 형태여야 한다** — 파일을 치워
+import 를 깨뜨리는 방식은 쓰지 않는다.
+
+- [ ] **Step 3: 구현**
+
+`parseNaver` 와 중복을 만들지 말 것. 왕복/편도 공통 부분(세그먼트 → `Leg` 변환, 요금 중 최저
+고르기, 항공사 이름 조회)은 뽑아 쓰고, 다른 것은 `itineraryIds` 분리 여부뿐이다.
+
+- [ ] **Step 4~6: GREEN, 라이브 확인, 커밋**
+
+`npm run guam:now` 로 왕복·편도가 모두 조회되고, 더 싼 쪽이 최저가로 뽑히는지 확인한다.
+실측대로라면 편도 2장(₩2,245,100)이 왕복(₩2,293,700)을 이겨야 한다.
+
+---
+
 ## Self-Review
 
 **1. 스펙 커버리지**
