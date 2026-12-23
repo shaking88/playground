@@ -1,0 +1,164 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  emptyHistory,
+  isNewLowest,
+  readHistory,
+  recordRun,
+  writeHistory,
+  type History,
+  type RunRecord,
+} from "../../app/guam-watch/lib/history";
+import type { Quote } from "../../app/guam-watch/lib/types";
+
+function quote(totalPrice: number): Quote {
+  return {
+    source: "naver",
+    totalPrice,
+    outbound: {
+      carrier: "대한항공",
+      departAt: "2027-02-23T09:50:00+09:00",
+      arriveAt: "2027-02-23T14:05:00+09:00",
+      stops: 0,
+    },
+    inbound: {
+      carrier: "대한항공",
+      departAt: "2027-02-28T15:50:00+09:00",
+      arriveAt: "2027-02-28T20:40:00+09:00",
+      stops: 0,
+    },
+  };
+}
+
+function run(
+  at: string,
+  best: Quote | null,
+  failures: RunRecord["failures"] = [],
+  attempted = 4,
+): RunRecord {
+  return {
+    at,
+    best,
+    perSource: { naver: best?.totalPrice ?? null, skyscanner: null, trip: null, google: null },
+    failures,
+    attempted,
+  };
+}
+
+let dir: string;
+let path: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "guam-watch-"));
+  path = join(dir, "history.json");
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("readHistory", () => {
+  it("파일이 없으면 빈 기록으로 시작한다", () => {
+    expect(readHistory(path)).toEqual(emptyHistory());
+  });
+
+  it("JSON 이 깨져 있어도 빈 기록으로 시작한다", () => {
+    writeFileSync(path, "{ 망가진", "utf8");
+    expect(readHistory(path)).toEqual(emptyHistory());
+  });
+
+  it("쓴 것을 그대로 읽어온다", () => {
+    const h = recordRun(emptyHistory(), run("2026-12-23T21:30:00+09:00", quote(2_338_900)));
+    writeHistory(path, h);
+    expect(readHistory(path)).toEqual(h);
+  });
+
+  it("없는 디렉터리에도 쓸 수 있다", () => {
+    const deep = join(dir, "nested", "history.json");
+    writeHistory(deep, emptyHistory());
+    expect(readHistory(deep)).toEqual(emptyHistory());
+  });
+});
+
+describe("isNewLowest", () => {
+  it("기록이 없으면 무조건 갱신이다 — 첫 실행은 기준점을 알려야 한다", () => {
+    expect(isNewLowest(emptyHistory(), 2_338_900)).toBe(true);
+  });
+
+  it("더 싸면 갱신이다", () => {
+    const h = recordRun(emptyHistory(), run("2026-12-23T21:30:00+09:00", quote(2_338_900)));
+    expect(isNewLowest(h, 2_300_000)).toBe(true);
+  });
+
+  it("같은 값은 갱신이 아니다", () => {
+    const h = recordRun(emptyHistory(), run("2026-12-23T21:30:00+09:00", quote(2_338_900)));
+    expect(isNewLowest(h, 2_338_900)).toBe(false);
+  });
+
+  it("더 비싸면 갱신이 아니다", () => {
+    const h = recordRun(emptyHistory(), run("2026-12-23T21:30:00+09:00", quote(2_338_900)));
+    expect(isNewLowest(h, 2_400_000)).toBe(false);
+  });
+});
+
+describe("recordRun", () => {
+  it("실행을 덧붙이고 더 싼 값이면 lowest 를 갱신한다", () => {
+    let h: History = emptyHistory();
+    h = recordRun(h, run("2026-12-23T09:30:00+09:00", quote(2_400_000)));
+    h = recordRun(h, run("2026-12-23T21:30:00+09:00", quote(2_300_000)));
+    expect(h.runs).toHaveLength(2);
+    expect(h.lowest?.quote.totalPrice).toBe(2_300_000);
+    expect(h.lowest?.at).toBe("2026-12-23T21:30:00+09:00");
+  });
+
+  it("비싼 값이 와도 lowest 는 그대로다", () => {
+    let h: History = emptyHistory();
+    h = recordRun(h, run("2026-12-23T09:30:00+09:00", quote(2_300_000)));
+    h = recordRun(h, run("2026-12-23T21:30:00+09:00", quote(2_400_000)));
+    expect(h.lowest?.quote.totalPrice).toBe(2_300_000);
+  });
+
+  it("원본을 건드리지 않는다", () => {
+    const h = emptyHistory();
+    recordRun(h, run("2026-12-23T09:30:00+09:00", quote(2_300_000)));
+    expect(h.runs).toHaveLength(0);
+  });
+
+  it("전부 실패하면 연속 실패 횟수가 올라간다", () => {
+    let h: History = emptyHistory();
+    const allFailed = run("2026-12-23T09:30:00+09:00", null, [
+      "naver",
+      "skyscanner",
+      "trip",
+      "google",
+    ]);
+    h = recordRun(h, allFailed);
+    h = recordRun(h, { ...allFailed, at: "2026-12-23T21:30:00+09:00" });
+    expect(h.consecutiveTotalFailures).toBe(2);
+  });
+
+  it("한 번이라도 성공하면 연속 실패 횟수가 0 으로 돌아간다", () => {
+    let h: History = emptyHistory();
+    h = recordRun(h, run("2026-12-23T09:30:00+09:00", null, ["naver", "skyscanner", "trip", "google"]));
+    h = recordRun(h, run("2026-12-23T21:30:00+09:00", quote(2_300_000)));
+    expect(h.consecutiveTotalFailures).toBe(0);
+  });
+
+  it("조회는 됐는데 조건에 맞는 편이 0건이면 실패로 치지 않는다", () => {
+    const h = recordRun(emptyHistory(), run("2026-12-23T09:30:00+09:00", null, []));
+    expect(h.consecutiveTotalFailures).toBe(0);
+    expect(h.lowest).toBeNull();
+  });
+
+  it("소스를 빼서 세 개만 돌려도 전부 실패를 제대로 센다", () => {
+    // 깨진 소스를 빼는 건 운영 안내가 권하는 정상 복구 절차다. 실패 판정을
+    // 4 로 고정하면 그 뒤로 연속 실패 카운트가 영영 안 올라간다
+    const h = recordRun(
+      emptyHistory(),
+      run("2026-12-23T09:30:00+09:00", null, ["naver", "skyscanner", "trip"], 3),
+    );
+    expect(h.consecutiveTotalFailures).toBe(1);
+  });
+});
