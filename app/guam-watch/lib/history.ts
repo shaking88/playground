@@ -31,19 +31,49 @@ export function emptyHistory(): History {
   return { runs: [], lowest: null, consecutiveTotalFailures: 0 };
 }
 
-/** 파일이 없거나 JSON 이 깨져 있으면 빈 기록으로 시작한다. 기록 때문에 조회가 멈추면 안 된다 */
+/**
+ * 파일이 없으면 빈 기록으로 시작한다 — 첫 실행이거나 초기화 상태.
+ * JSON 이 깨져 있으면 원본을 보존하고 복구한다 — 완전 손실보다 낫다.
+ * 파일 잠금 같은 다른 에러는 던진다 — 무시하면 기록을 덮어쓸 위험.
+ * 기록 때문에 조회가 완전히 멈추면 안 되지만, 그것은 호출자가 처리할 일.
+ */
 export function readHistory(path: string): History {
+  let content: string;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<History>;
-    return {
-      runs: parsed.runs ?? [],
-      lowest: parsed.lowest ?? null,
-      consecutiveTotalFailures: parsed.consecutiveTotalFailures ?? 0,
-      ...(parsed.brokenNotifiedAt ? { brokenNotifiedAt: parsed.brokenNotifiedAt } : {}),
-    };
-  } catch {
+    content = readFileSync(path, "utf8");
+  } catch (e) {
+    // 파일이 없는 것은 정상 — 첫 실행이거나 초기화 상태
+    if (e instanceof Error && (e as { code?: string }).code === "ENOENT") {
+      return emptyHistory();
+    }
+    // 다른 에러(파일 잠금, 권한 등)는 복구 불가 — 호출자는 에러를 처리해야 한다
+    throw new Error(`기록 파일을 읽지 못했습니다: ${path}`, { cause: e });
+  }
+
+  let parsed: Partial<History>;
+  try {
+    parsed = JSON.parse(content) as Partial<History>;
+  } catch (e) {
+    // JSON 이 깨져 있으면 원본을 보존한다. 무시하면 기록이 완전히 손실된다
+    const now = new Date();
+    const year = String(now.getFullYear());
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const date = String(now.getDate()).padStart(2, "0");
+    const hours = String(now.getHours()).padStart(2, "0");
+    const minutes = String(now.getMinutes()).padStart(2, "0");
+    const timestamp = `${year}${month}${date}T${hours}${minutes}`;
+    const corruptPath = `${path}.corrupt-${timestamp}`;
+    writeFileSync(corruptPath, content, "utf8");
+    console.error(`기록 파일이 깨져 있었습니다: ${path} → ${corruptPath} 로 옮겼습니다`);
     return emptyHistory();
   }
+
+  return {
+    runs: parsed.runs ?? [],
+    lowest: parsed.lowest ?? null,
+    consecutiveTotalFailures: parsed.consecutiveTotalFailures ?? 0,
+    ...(parsed.brokenNotifiedAt ? { brokenNotifiedAt: parsed.brokenNotifiedAt } : {}),
+  };
 }
 
 export function writeHistory(path: string, h: History): void {

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -69,6 +69,20 @@ describe("readHistory", () => {
     expect(readHistory(path)).toEqual(emptyHistory());
   });
 
+  it("깨진 JSON 파일을 .corrupt-* 로 옮기고 복구한다", () => {
+    const corrupted = "{ 망가진 JSON";
+    writeFileSync(path, corrupted, "utf8");
+    expect(readHistory(path)).toEqual(emptyHistory());
+    // .corrupt-* 파일이 생성되고 원본 내용을 보존한다
+    const files = require("node:fs").readdirSync(dir);
+    const corruptFile = files.find((f: string) => f.startsWith("history.json.corrupt-"));
+    expect(corruptFile).toBeDefined();
+    if (corruptFile) {
+      const preservedContent = readFileSync(join(dir, corruptFile), "utf8");
+      expect(preservedContent).toBe(corrupted);
+    }
+  });
+
   it("쓴 것을 그대로 읽어온다", () => {
     const h = recordRun(emptyHistory(), run("2026-12-23T21:30:00+09:00", quote(2_338_900)));
     writeHistory(path, h);
@@ -79,6 +93,21 @@ describe("readHistory", () => {
     const deep = join(dir, "nested", "history.json");
     writeHistory(deep, emptyHistory());
     expect(readHistory(deep)).toEqual(emptyHistory());
+  });
+
+  it("파일 대신 디렉터리가 있으면 에러를 던진다", () => {
+    // 경로에 디렉터리를 만들면 readFileSync 가 EISDIR/EPERM 를 낸다.
+    // 이는 파일이 없는 것도, 내용이 깨진 것도 아니므로 복구 불가 — 에러를 던져야 한다
+    const fs = require("node:fs");
+    fs.mkdirSync(path, { recursive: true });
+    expect(() => readHistory(path)).toThrow();
+    // 에러 메시지는 경로를 명시해야 한다
+    try {
+      readHistory(path);
+      expect.fail("should have thrown");
+    } catch (e) {
+      expect(String(e)).toContain(path);
+    }
   });
 });
 
@@ -160,5 +189,15 @@ describe("recordRun", () => {
       run("2026-12-23T09:30:00+09:00", null, ["naver", "skyscanner", "trip"], 3),
     );
     expect(h.consecutiveTotalFailures).toBe(1);
+  });
+
+  it("attempted 가 0 이면 전부 실패로 치지 않는다", () => {
+    // Task 6 에서 소스 목록이 비어 있을 때 attempted: 0 으로 호출한다.
+    // 0 === 0 이 되지 않도록 attempted > 0 가드가 있다
+    const h = recordRun(
+      emptyHistory(),
+      run("2026-12-23T09:30:00+09:00", null, [], 0),
+    );
+    expect(h.consecutiveTotalFailures).toBe(0);
   });
 });
