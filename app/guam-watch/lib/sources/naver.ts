@@ -222,6 +222,18 @@ export function parseNaverLegs(
 
 // ── SSE 처리. 파싱(parseNaver)과는 분리해서 각각 따로 이해할 수 있게 한다 ──
 
+/** parseSseEvents 의 결과. 이벤트 목록과, 파싱하다 버린(손상된) 이벤트 수를 함께 담는다. */
+export interface SseParseResult {
+  events: unknown[];
+  /**
+   * 내용이 있었는데 JSON 파싱에 실패해 버린 이벤트 수. 하트비트(빈 "data:" 줄)는
+   * 애초에 내용이 없어 파싱을 시도조차 안 하므로 여기 안 들어간다 — "하트비트라서
+   * 건너뜀"과 "내용이 있었는데 깨짐"은 pickCompletedEvent 가 구분해야 하는 서로
+   * 다른 상황이다(Task 18 Finding 2 — 2차 리뷰).
+   */
+  droppedMalformed: number;
+}
+
 /**
  * 본문을 줄 단위로 쪼개 "data:" 로 시작하는 줄만 JSON 으로 파싱한다.
  * 파트너 20곳이 응답하는 대로 누적 이벤트가 쌓이기 때문에 줄이 여러 개일 수 있다(실측).
@@ -231,22 +243,27 @@ export function parseNaverLegs(
  * 빈 줄은 건너뛴다. 또한 이벤트 하나가 깨져 있어도(payload 자체가 깨진 JSON)
  * try/catch 로 그 줄만 버리고 나머지는 살린다 — 응답 하나가 줄 하나 때문에
  * 통째로 사라지면, 가장 싸고 유일하게 편도를 주는 네이버가 하트비트 한 줄에 죽는다
- * (Task 18 Fix 3).
+ * (Task 18 Fix 3). 다만 "버렸다"는 사실 자체는 droppedMalformed 로 남겨 호출자에게
+ * 알린다 — 그래야 pickCompletedEvent 가 "하트비트라 건너뛴 것"과 "완료 이벤트가
+ * 손상돼서 버려진 것"을 구분할 수 있다(Finding 2).
  */
-export function parseSseEvents(body: string): unknown[] {
+export function parseSseEvents(body: string): SseParseResult {
   const events: unknown[] = [];
+  let droppedMalformed = 0;
   for (const rawLine of body.split("\n")) {
     const line = rawLine.trim();
     if (!line.startsWith("data:")) continue;
     const payload = line.slice("data:".length).trim();
-    if (payload === "") continue; // 하트비트 — 내용 없음
+    if (payload === "") continue; // 하트비트 — 내용 없음, 손상이 아니다
     try {
       events.push(JSON.parse(payload));
     } catch {
-      // 이 이벤트 하나만 버리고 계속한다 — 응답 전체를 버리지 않는다
+      // 이 이벤트 하나만 버리고 계속한다 — 응답 전체를 버리지 않는다.
+      // 다만 버렸다는 사실은 기록해 둔다(아래 pickCompletedEvent 참고).
+      droppedMalformed++;
     }
   }
-  return events;
+  return { events, droppedMalformed };
 }
 
 function isCompletedEvent(event: unknown): boolean {
@@ -256,15 +273,39 @@ function isCompletedEvent(event: unknown): boolean {
 }
 
 /**
- * status.isCompleted === true 인 이벤트를 고른다. 없으면 마지막 것 —
- * 스트림이 중간에 끊겨도 조용히 빈 결과로 끝나는 것보다는 마지막 누적 결과를 쓰는 편이 낫다.
- * 이벤트가 하나도 없으면(빈 응답) 조회 실패로 본다.
+ * status.isCompleted === true 인 이벤트를 고른다.
+ *
+ * 완료 이벤트가 없고, 파싱 손상도 전혀 없었다면 마지막 이벤트로 폴백한다 —
+ * 스트림이 중간에 끊겨도 조용히 빈 결과로 끝나는 것보다는 마지막 누적 결과를
+ * 쓰는 편이 낫다(Task 16 이래 기존 동작, 유지한다).
+ *
+ * 하지만 완료 이벤트가 없는데 파싱 중 버린(손상된) 이벤트가 하나라도 있었다면
+ * 얘기가 다르다 — 연결이 끊기면 응답 "끝부분"이 잘리는 게 가장 흔한 실패
+ * 모양이고, 끝부분에 오는 건 보통 완료 이벤트 자신이다. 즉 그 손상된 줄이 바로
+ * 완료 이벤트였을 가능성이 가장 크다. 이 경우 폴백(완료 전 이벤트)을 "정상"인
+ * 것처럼 조용히 쓰면, itineraries/fareMappings 가 없는 이벤트가 그대로 Fix 4 의
+ * `?? []` 를 거쳐 "조건에 맞는 편이 0건" 이라는 — 사실과 다른 — 정상 결과로
+ * 둔갑한다. 편도의 유일한 공급원인 네이버가 이렇게 조용히 죽으면 Fix 2 가 없애려던
+ * 바로 그 모호함("왕복이 진짜 이겼다" vs "조회를 못 했다")이 다시 생긴다
+ * (Task 18 Finding 2 — 2차 리뷰). 그래서 이땐 폴백하지 않고 명확한 한국어
+ * 에러를 던진다 — collect()/collectLegs() 가 이미 예외를 실패로 처리하는
+ * 경로를 그대로 타게 된다.
+ *
+ * 이벤트가 하나도 없으면(빈 응답) 그 자체로 조회 실패로 본다 — 기존 동작.
  */
-function pickCompletedEvent(events: unknown[]): unknown {
+export function pickCompletedEvent(result: SseParseResult): unknown {
+  const { events, droppedMalformed } = result;
   if (events.length === 0) {
     throw new Error("네이버 조회 실패: 완료된 응답을 받지 못했다 (이벤트 없음)");
   }
-  return events.find(isCompletedEvent) ?? events[events.length - 1];
+  const completed = events.find(isCompletedEvent);
+  if (completed !== undefined) return completed;
+  if (droppedMalformed > 0) {
+    throw new Error(
+      `네이버 조회 실패: 완료된 응답이 손상돼 읽지 못했다 (손상된 이벤트 ${droppedMalformed}건)`,
+    );
+  }
+  return events[events.length - 1];
 }
 
 function oneItinerary(from: string, to: string, date: string) {
@@ -334,8 +375,8 @@ async function searchNaver(body: unknown, referer: string): Promise<unknown> {
     throw new Error(`네이버 조회 실패: HTTP ${res.status}`);
   }
 
-  const events = parseSseEvents(await res.text());
-  return pickCompletedEvent(events);
+  const parsed = parseSseEvents(await res.text());
+  return pickCompletedEvent(parsed);
 }
 
 export const naverSource: Source = {

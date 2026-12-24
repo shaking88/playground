@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { QUERY } from "../../app/guam-watch/lib/config";
 import { filterLegQuotes, filterQuotes } from "../../app/guam-watch/lib/filter";
-import { parseNaver, parseNaverLegs, parseSseEvents } from "../../app/guam-watch/lib/sources/naver";
+import {
+  parseNaver,
+  parseNaverLegs,
+  parseSseEvents,
+  pickCompletedEvent,
+} from "../../app/guam-watch/lib/sources/naver";
 
 const raw: unknown = JSON.parse(
   readFileSync(join(__dirname, "fixtures/naver.json"), "utf8"),
@@ -194,8 +199,9 @@ describe("parseSseEvents", () => {
     const body = ["data:", `data: ${JSON.stringify({ status: { isCompleted: true }, a: 1 })}`].join(
       "\n",
     );
-    const events = parseSseEvents(body);
-    expect(events).toEqual([{ status: { isCompleted: true }, a: 1 }]);
+    const result = parseSseEvents(body);
+    expect(result.events).toEqual([{ status: { isCompleted: true }, a: 1 }]);
+    expect(result.droppedMalformed).toBe(0);
   });
 
   it("실제 이벤트 사이에 하트비트가 여러 번 섞여도 나머지 이벤트는 그대로 읽는다", () => {
@@ -206,16 +212,61 @@ describe("parseSseEvents", () => {
       `data: ${JSON.stringify({ n: 2 })}`,
       "data:",
     ].join("\n");
-    expect(parseSseEvents(body)).toEqual([{ n: 1 }, { n: 2 }]);
+    const result = parseSseEvents(body);
+    expect(result.events).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(result.droppedMalformed).toBe(0);
   });
 
-  it("깨진 JSON 이벤트 하나가 있어도 나머지 이벤트는 살아남는다", () => {
+  it("깨진 JSON 이벤트 하나가 있어도 나머지 이벤트는 살아남고, 버렸다는 사실이 남는다", () => {
     const body = [
       `data: ${JSON.stringify({ n: 1 })}`,
       "data: { 이건 깨진 JSON",
       `data: ${JSON.stringify({ n: 2 })}`,
     ].join("\n");
-    expect(parseSseEvents(body)).toEqual([{ n: 1 }, { n: 2 }]);
+    const result = parseSseEvents(body);
+    expect(result.events).toEqual([{ n: 1 }, { n: 2 }]);
+    // Task 18 Finding 2: 하트비트(내용 없음)와 손상된 이벤트(내용이 있었는데 깨짐)는
+    // 다르다 — 후자는 pickCompletedEvent 가 "폴백해도 되는지" 판단할 때 써야 한다
+    expect(result.droppedMalformed).toBe(1);
+  });
+});
+
+// Task 18 Finding 2 (2차 리뷰): Fix 3(하트비트 허용)과 Fix 4(필드 없는 이벤트 폴백)가
+// 합쳐지면서 새 결함이 생겼다 — "완료" 이벤트 자체가 깨진 줄이면(연결이 끊겨 응답
+// 끝부분이 잘리는 게 실제로 가장 흔한 실패 모양이다) 그 줄만 조용히 버려지고,
+// pickCompletedEvent 는 "완료 이벤트가 없다"고 보고 완료 전 이벤트로 폴백한다.
+// 그 폴백 이벤트는 Fix 4 덕분에 던지지 않고 빈 배열을 내놓으므로, 네이버가
+// "조건에 맞는 편이 0건"이라는 — 사실과 다른 — 정상 결과를 보고하게 된다.
+describe("pickCompletedEvent", () => {
+  it("완료 이벤트가 파싱 중 깨져서 버려졌으면, 완료 전 이벤트로 조용히 폴백하지 않고 한국어 에러를 던진다", () => {
+    const body = [
+      `data: ${JSON.stringify({ status: { isCompleted: false }, n: 1 })}`,
+      // 이 줄이 실제로는 완료 이벤트였는데 연결이 끊겨 잘렸다고 가정한다
+      'data: { "status": { "isCompleted": true }, 이건 깨진 JSON',
+    ].join("\n");
+    const result = parseSseEvents(body);
+    expect(() => pickCompletedEvent(result)).toThrow(/손상/);
+    // 던지는 메시지가 한국어여야 한다 — 운영자가 메일로 읽는 실패 사유다
+    expect(() => pickCompletedEvent(result)).toThrow(/네이버/);
+  });
+
+  it("완료 이벤트가 없어도 파싱 손상이 전혀 없으면 마지막 이벤트로 폴백한다 (기존 동작 유지)", () => {
+    const body = [`data: ${JSON.stringify({ n: 1 })}`, `data: ${JSON.stringify({ n: 2 })}`].join("\n");
+    const result = parseSseEvents(body);
+    expect(pickCompletedEvent(result)).toEqual({ n: 2 });
+  });
+
+  it("완료 이벤트를 찾으면 손상된 이벤트가 섞여 있어도 그걸 쓴다", () => {
+    const body = [
+      "data: { 깨진 이벤트",
+      `data: ${JSON.stringify({ status: { isCompleted: true }, n: 2 })}`,
+    ].join("\n");
+    const result = parseSseEvents(body);
+    expect(pickCompletedEvent(result)).toEqual({ status: { isCompleted: true }, n: 2 });
+  });
+
+  it("이벤트가 하나도 없으면 여전히 던진다", () => {
+    expect(() => pickCompletedEvent(parseSseEvents(""))).toThrow();
   });
 });
 

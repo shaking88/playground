@@ -187,6 +187,62 @@ describe("readHistory", () => {
     expect(h.lowest?.notified).toBe(true);
   });
 
+  // Task 18 Finding 1 (2차 리뷰): "이전 최저가" 는 "지금까지 본 가장 싼 값"
+  // (lowest.quote) 이 아니라 "마지막으로 실제 통보한 값"이어야 한다 — 재시도
+  // 때 이 둘이 같아지면 "최저가 갱신 X (이전 X)" 라는 자기모순 메일이 나간다.
+  // History.lastNotifiedPrice 가 그 값을 따로 들고, 과거 기록(이 필드가 없는)엔
+  // lowest.notified 를 기준으로 안전하게 역산해 채운다.
+  describe("lastNotifiedPrice 백필", () => {
+    it("lowest.notified 가 true 면(확정된 값) 그 가격을 lastNotifiedPrice 로 채운다", () => {
+      // notified 가 true 라는 것 자체가 "이 값이 마지막으로 통보된 값" 이라는 뜻이다
+      const legacy = {
+        runs: [],
+        lowest: { at: "2026-12-23T12:28:37+09:00", quote: quote(2_316_900), notified: true },
+        consecutiveTotalFailures: 0,
+      };
+      writeFileSync(path, JSON.stringify(legacy), "utf8");
+      expect(readHistory(path).lastNotifiedPrice).toBe(2_316_900);
+    });
+
+    it("lowest.notified 가 없는(Task 18 이전) 기록도 true 로 백필되므로 그 가격을 쓴다", () => {
+      const legacy = {
+        runs: [],
+        lowest: { at: "2026-12-23T12:28:37+09:00", quote: quote(2_316_900) },
+        consecutiveTotalFailures: 0,
+      };
+      writeFileSync(path, JSON.stringify(legacy), "utf8");
+      expect(readHistory(path).lastNotifiedPrice).toBe(2_316_900);
+    });
+
+    it("lowest.notified 가 false(미통보 대기 중)면 마지막으로 통보한 값을 알 길이 없으므로 null 이다", () => {
+      // 이 필드가 생기기 전엔 "마지막 통보 가격"을 따로 기록하지 않았다 — 거짓으로
+      // 채우면(예: lowest.quote 를 그대로 쓰면) 자기모순 메일이 재발한다. null 이
+      // 정직하고 안전한 기본값이다 — 이러면 재시도 메일은 "이전" 비교 없이 나간다.
+      const legacy = {
+        runs: [],
+        lowest: { at: "2026-12-23T15:28:01+09:00", quote: quote(2_245_100), notified: false },
+        consecutiveTotalFailures: 0,
+      };
+      writeFileSync(path, JSON.stringify(legacy), "utf8");
+      expect(readHistory(path).lastNotifiedPrice).toBeNull();
+    });
+
+    it("lowest 자체가 없으면 lastNotifiedPrice 도 null 이다", () => {
+      expect(readHistory(path).lastNotifiedPrice).toBeNull();
+    });
+
+    it("lastNotifiedPrice 가 이미 기록돼 있으면 그대로 읽는다", () => {
+      const current = {
+        runs: [],
+        lowest: { at: "2026-12-23T15:28:01+09:00", quote: quote(2_245_100), notified: false },
+        consecutiveTotalFailures: 0,
+        lastNotifiedPrice: 2_293_700,
+      };
+      writeFileSync(path, JSON.stringify(current), "utf8");
+      expect(readHistory(path).lastNotifiedPrice).toBe(2_293_700);
+    });
+  });
+
   it("파일 대신 디렉터리가 있으면 에러를 던진다", () => {
     // 경로에 디렉터리를 만들면 readFileSync 가 EISDIR/EPERM 를 낸다.
     // 이는 파일이 없는 것도, 내용이 깨진 것도 아니므로 복구 불가 — 에러를 던져야 한다

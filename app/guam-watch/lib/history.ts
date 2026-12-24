@@ -48,10 +48,24 @@ export interface History {
   consecutiveTotalFailures: number;
   /** "조회가 깨졌다" 경고를 보낸 시각. 중복 발송을 막는다 */
   brokenNotifiedAt?: string;
+  /**
+   * 마지막으로 "최저가" 메일이 실제로 성공한 가격. null 이면 아직 한 번도
+   * 성공한 적이 없다.
+   *
+   * lowest.quote 와 다른 축이다 — lowest 는 "지금까지 관측한 가장 싼 값"
+   * (메일 성공 여부와 무관), 이건 "실제로 사용자에게 통보한 값" 이다. 재시도
+   * 메일(lowest.notified===false 인 값을 다시 보내는 경우)의 "이전 최저가"는
+   * 반드시 이 값이어야 한다 — lowest.quote 를 "이전" 자리에 또 쓰면, 재시도
+   * 대상과 "이전" 이 같은 값이 되어 "최저가 갱신 X원 (이전 X원)" 이라는
+   * 자기모순 메일이 나간다(Task 18 Finding 1, 2차 리뷰에서 지적됨). run.ts 가
+   * 메일이 실제로 성공했을 때만 이 값을 갱신한다 — recordRun 은 손대지 않는다
+   * (brokenNotifiedAt 과 같은 패턴).
+   */
+  lastNotifiedPrice: number | null;
 }
 
 export function emptyHistory(): History {
-  return { runs: [], lowest: null, consecutiveTotalFailures: 0 };
+  return { runs: [], lowest: null, consecutiveTotalFailures: 0, lastNotifiedPrice: null };
 }
 
 /**
@@ -91,18 +105,42 @@ export function readHistory(path: string): History {
     return emptyHistory();
   }
 
+  const lowest = parsed.lowest
+    ? {
+        ...parsed.lowest,
+        quote: backfillStructure(parsed.lowest.quote)!,
+        notified: backfillNotified(parsed.lowest),
+      }
+    : null;
+
   return {
     runs: (parsed.runs ?? []).map((r) => ({ ...r, best: backfillStructure(r.best) })),
-    lowest: parsed.lowest
-      ? {
-          ...parsed.lowest,
-          quote: backfillStructure(parsed.lowest.quote)!,
-          notified: backfillNotified(parsed.lowest),
-        }
-      : null,
+    lowest,
     consecutiveTotalFailures: parsed.consecutiveTotalFailures ?? 0,
     ...(parsed.brokenNotifiedAt ? { brokenNotifiedAt: parsed.brokenNotifiedAt } : {}),
+    lastNotifiedPrice: backfillLastNotifiedPrice(parsed, lowest),
   };
+}
+
+/**
+ * lastNotifiedPrice 필드가 생기기(Task 18 Finding 1, 2차 리뷰) 전 기록엔 이 값이
+ * 없다. 이미 적혀 있으면 그대로 쓰고, 없으면 lowest.notified(위에서 이미 백필된
+ * 최종값) 로 역산한다:
+ * - notified === true 면 "이 값이 마지막으로 통보된 값" 이라는 뜻 그 자체이므로
+ *   lowest.quote.totalPrice 를 그대로 쓴다 — 거짓이 아니라 사실이다.
+ * - notified === false(미통보 대기 중)면, 그 이전에 실제로 무슨 값이 통보됐는지는
+ *   옛 기록 어디에도 남아있지 않다. 여기서 lowest.quote 를 대신 채우면 바로 이번에
+ *   고치는 자기모순 버그("이전"이 재시도 대상과 같아짐)가 재발한다 — null 이
+ *   유일하게 정직한 기본값이다. 그러면 다음 재시도 메일은 "이전" 비교 없이
+ *   나간다(첫 실행과 같은 문구) — 틀린 숫자를 보여주는 것보다 낫다.
+ */
+function backfillLastNotifiedPrice(
+  parsed: Partial<History>,
+  lowest: History["lowest"],
+): number | null {
+  if (parsed.lastNotifiedPrice !== undefined) return parsed.lastNotifiedPrice;
+  if (lowest !== null && lowest.notified) return lowest.quote.totalPrice;
+  return null;
 }
 
 /**

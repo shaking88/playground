@@ -113,22 +113,31 @@ describe("runCheck — 감시 종료일", () => {
 
 describe("runCheck — 메일 발송 조건", () => {
   it("첫 실행은 기준점이므로 보낸다", async () => {
-    const { d, sent } = deps();
+    const { d, sent, saved } = deps();
     await runCheck(d);
     expect(sent[0].subject).toContain("감시 시작");
+    // 메일이 실제로 성공했으니 lastNotifiedPrice 가 이번 가격으로 채워진다
+    expect(saved[0].lastNotifiedPrice).toBe(2_338_900);
   });
 
   it("역대 최저가보다 싸면 보낸다", async () => {
-    const prior = recordRun(emptyHistory(), {
-      at: "2026-12-22T21:30:00+09:00",
-      best: quote("naver", 2_410_000),
-      perSource: {},
-      failures: [],
-      attempted: 1,
-    });
-    const { d, sent } = deps({ readHistory: () => prior });
+    const prior: History = {
+      ...recordRun(emptyHistory(), {
+        at: "2026-12-22T21:30:00+09:00",
+        best: quote("naver", 2_410_000),
+        perSource: {},
+        failures: [],
+        attempted: 1,
+      }),
+      // 이 prior 는 "2,410,000 이 이미 성공적으로 통보됐다"는 실제 상태를
+      // 나타낸다 — 실제라면 run.ts 가 메일 성공 후 이 값을 채웠을 것이다.
+      lastNotifiedPrice: 2_410_000,
+    };
+    const { d, sent, saved } = deps({ readHistory: () => prior });
     await runCheck(d);
+    expect(sent[0].subject).toBe("[괌 항공권] 최저가 갱신 ₩2,338,900 (이전 ₩2,410,000)");
     expect(sent[0].subject).toContain("최저가 갱신");
+    expect(saved[0].lastNotifiedPrice).toBe(2_338_900);
   });
 
   it("더 싸지 않으면 보내지 않지만 기록은 남긴다", async () => {
@@ -283,8 +292,11 @@ describe("runCheck — 가격 메일 발송 실패", () => {
     expect(saved[0].lowest?.notified).toBe(false);
   });
 
-  it("메일 실패로 notified:false 가 된 뒤, 다음 실행에서 더 싸지 않아도 재시도한다", async () => {
-    // 15:28:01 에 2,245,100 을 봤는데 메일이 실패했다고 가정한 상태를 직접 구성한다.
+  it("메일 실패로 notified:false 가 된 뒤, 다음 실행에서 더 싸지 않아도 재시도한다 — '이전' 은 마지막으로 실제 통보한 값이지 재시도 대상 자신이 아니다", async () => {
+    // 실제로 벌어졌던 순서를 그대로 재현한다:
+    // 1) 2,293,700 이 성공적으로 통보됐다(lastNotifiedPrice = 2,293,700).
+    // 2) 15:28:01 에 2,245,100 을 봤는데 메일이 실패했다 — lowest 는 관측값으로
+    //    전진하지만(notified:false) lastNotifiedPrice 는 그대로 2,293,700 이다.
     const pendingLowest = quote("naver", 2_245_100);
     const historyWithPending: History = {
       ...recordRun(emptyHistory(), {
@@ -295,6 +307,7 @@ describe("runCheck — 가격 메일 발송 실패", () => {
         attempted: 1,
       }),
       lowest: { at: "2026-12-23T15:28:01+09:00", quote: pendingLowest, notified: false },
+      lastNotifiedPrice: 2_293_700,
     };
 
     // 다음 실행(익일)은 2,247,800 을 본다 — 미통보 최저가(2,245,100)보다 비싸다
@@ -307,12 +320,41 @@ describe("runCheck — 가격 메일 발송 실패", () => {
     // isNewLowest 만 봤다면 2,247,800 은 신기록이 아니라서 안 보냈을 것이다 —
     // 그러나 미통보 최저가가 남아 있으므로 그 값(2,245,100)을 재시도해서 보낸다
     expect(sent).toHaveLength(1);
-    expect(sent[0].subject).toContain("2,245,100");
-    // 이번 run 이 관측한 2,247,800 을 신기록인 양 알리면 Fix 1 이 고치려던 바로 그 결함이다
+    // 실제로 렌더링된 제목·본문을 직접 검증한다(설명이 아니라) — "이전" 은
+    // lastNotifiedPrice(2,293,700)여야 한다. lowest.quote(2,245,100)를 "이전" 에
+    // 쓰면 재시도 대상과 "이전" 이 같아져 "최저가 갱신 X (이전 X)" 라는
+    // 자기모순 문구가 나온다 — 이게 바로 2차 리뷰가 지적한 결함이다.
+    expect(sent[0].subject).toBe("[괌 항공권] 최저가 갱신 ₩2,245,100 (이전 ₩2,293,700)");
+    expect(sent[0].body).toContain("이전 최저가보다 48,600원 내렸습니다.");
+    // 이번 run 이 관측한 2,247,800 을 신기록인 양 알리거나, "이전과 같아서 0원
+    // 내렸다" 는 자기모순 문구가 섞이면 안 된다
     expect(sent[0].subject).not.toContain("2,247,800");
+    expect(sent[0].body).not.toContain("이전 최저가보다 0원 내렸습니다.");
+    expect(sent[0].subject).not.toContain("(이전 ₩2,245,100)");
     // 메일이 성공했으니 이제 notified 가 true 로 바뀐다 — 값 자체(2,245,100)는 그대로다
     expect(saved[0].lowest?.quote.totalPrice).toBe(2_245_100);
     expect(saved[0].lowest?.notified).toBe(true);
+    // 그리고 이번에 실제로 통보됐으니 lastNotifiedPrice 도 2,245,100 으로 갱신된다
+    expect(saved[0].lastNotifiedPrice).toBe(2_245_100);
+  });
+
+  it("메일이 실패하면 lastNotifiedPrice 는 바뀌지 않는다 — 다음 재시도의 '이전' 이 틀어지면 안 된다", async () => {
+    const prior = recordRun(emptyHistory(), {
+      at: "2026-12-22T21:30:00+09:00",
+      best: quote("naver", 2_410_000),
+      perSource: {},
+      failures: [],
+      attempted: 1,
+    });
+    const priorWithNotified: History = { ...prior, lastNotifiedPrice: 2_410_000 };
+    const { d, saved } = deps({
+      readHistory: () => priorWithNotified,
+      sendMail: async () => {
+        throw new Error("EAUTH");
+      },
+    });
+    await expect(runCheck(d)).rejects.toThrow("EAUTH");
+    expect(saved[0].lastNotifiedPrice).toBe(2_410_000);
   });
 });
 

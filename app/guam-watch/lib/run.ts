@@ -146,7 +146,9 @@ export async function runCheck(deps: RunDeps): Promise<void> {
   );
 
   const history = deps.readHistory();
-  const prev = history.lowest?.quote.totalPrice ?? null;
+  // "역대 최저가보다 싸지 않다" 로그(아래)는 관측된 lowest 와 비교한다 — 메일
+  // 내용의 "이전" 과는 다른 축이므로 별도 변수로 둔다(바로 아래 prevNotified 참고).
+  const observedPrev = history.lowest?.quote.totalPrice ?? null;
   const isNewLow = best !== null && isNewLowest(history, best.totalPrice);
   // 이번 run 이 신기록을 내지 못했어도, 아직 알리지 못한 더 싼 값이 남아 있으면
   // 그 값을 계속 재시도해야 한다 — "성공했다고 가정"한 롤백이 지키려던 목적이다.
@@ -157,6 +159,12 @@ export async function runCheck(deps: RunDeps): Promise<void> {
   // 관측값(history.lowest) 그대로다 — 이번 run 의 (신기록이 아닌) best 로 바꿔치기하면
   // "신기록이 아닌데 신기록처럼" 알리는, 이 Fix 가 고치려던 결함이 재발한다.
   const notifyQuote = isNewLow ? best : (history.lowest?.quote ?? null);
+  // 메일 문구의 "이전 최저가" 는 history.lowest(관측값)가 아니라 "마지막으로 실제
+  // 통보한 값" 이어야 한다. 재시도(pendingLowest) 때는 notifyQuote 가 바로
+  // history.lowest.quote 와 같으므로, "이전" 에도 그걸 쓰면 "최저가 갱신 X원
+  // (이전 X원)" 이라는 자기모순 메일이 나간다 — 2차 리뷰에서 지적된 결함
+  // (Task 18 Finding 1). lastNotifiedPrice 는 그 둘을 분리해 둔 별도 필드다.
+  const prevNotified = history.lastNotifiedPrice;
 
   const run: RunRecord = {
     at,
@@ -205,10 +213,10 @@ export async function runCheck(deps: RunDeps): Promise<void> {
   if (beats && notifyQuote !== null) {
     try {
       await deps.sendMail(
-        buildSubject(notifyQuote.totalPrice, prev, notifyQuote.structure),
+        buildSubject(notifyQuote.totalPrice, prevNotified, notifyQuote.structure),
         buildBody({
           best: notifyQuote,
-          prev,
+          prev: prevNotified,
           roundtripPrice: roundtripBest?.totalPrice ?? null,
           perSource: run.perSource,
           failures,
@@ -220,11 +228,16 @@ export async function runCheck(deps: RunDeps): Promise<void> {
       if (next.lowest !== null && !next.lowest.notified) {
         next = { ...next, lowest: { ...next.lowest, notified: true } };
       }
+      // 실제로 통보에 성공했으니 "마지막으로 통보한 값" 을 이번 값으로 갱신한다.
+      // 다음에 또 재시도가 필요해지면, 그 "이전" 은 바로 이 값이어야 한다.
+      next = { ...next, lastNotifiedPrice: notifyQuote.totalPrice };
       deps.log(`메일을 보냈습니다: ${notifyQuote.totalPrice}`);
     } catch (e) {
       // 가격 메일이 실패했다. lowest 의 관측값(quote)은 그대로 두고 notified 만
       // false 로 남긴다 — 다음 실행이 같은 값을 다시 "아직 못 알림"으로 보고 재시도한다.
       // (이전엔 lowest 전체를 롤백해서 이 관측값 자체를 잃어버렸다 — Task 18 Fix 1)
+      // lastNotifiedPrice 는 건드리지 않는다 — 실제로 통보된 적이 없으므로
+      // "마지막으로 통보한 값"은 바뀌지 않았다.
       if (next.lowest !== null) {
         next = { ...next, lowest: { ...next.lowest, notified: false } };
       }
@@ -232,7 +245,7 @@ export async function runCheck(deps: RunDeps): Promise<void> {
       mailError = e;
     }
   } else if (best !== null) {
-    deps.log(`역대 최저가(${prev})보다 싸지 않아 메일을 보내지 않습니다.`);
+    deps.log(`역대 최저가(${observedPrev})보다 싸지 않아 메일을 보내지 않습니다.`);
   }
 
   // 메일 성공/실패와 무관하게 이번 run 은 항상 기록한다 — 이게 이번 수정의 핵심이다.
