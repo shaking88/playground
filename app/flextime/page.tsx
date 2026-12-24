@@ -741,7 +741,7 @@ function CalendarCell({
   return (
     <button
       onClick={onClick}
-      className={`relative min-h-24 border-b border-r border-zinc-100 p-2 text-left align-top transition-colors hover:bg-zinc-50 ${
+      className={`relative flex min-h-24 flex-col items-stretch justify-start border-b border-r border-zinc-100 p-2 text-left align-top transition-colors hover:bg-zinc-50 ${
         past
           ? "bg-zinc-100"
           : day.type === "holiday"
@@ -759,12 +759,16 @@ function CalendarCell({
             : ""
       }`}
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-zinc-700">
+      <div className="flex items-start justify-between gap-1">
+        <span className="min-w-0 text-xs font-semibold leading-tight text-zinc-700">
           {Number(day.date.slice(8))}
           {leaveKind && (
             <span className="ml-1 font-medium text-purple-600">{TYPE_LABEL[leaveKind]}</span>
           )}
+          {day.type === "holiday" && (
+            <span className="ml-1 font-medium text-red-600">{holidayName ?? "공휴일"}</span>
+          )}
+          {day.type === "off" && <span className="ml-1 font-medium text-zinc-500">미출근</span>}
           {mealEligible && <span title="야근식대 청구 가능 (실근무+휴가 10h30m 이상)"> 🍚</span>}
           {taxiEligible && (
             <span title="야근 택시비 지원 대상 (23시 이후 퇴근 · 근무 8h 이상)"> 🚕</span>
@@ -798,10 +802,6 @@ function CalendarCell({
             {creditBreakdown && <InfoIcon />}
           </div>
         </div>
-      ) : day.type === "holiday" ? (
-        <div className="mt-1.5 text-[11px] font-medium text-red-600">{holidayName ?? "공휴일"}</div>
-      ) : day.type === "off" ? (
-        <div className="mt-1.5 text-[11px] font-medium text-zinc-500">미출근</div>
       ) : null}
     </button>
   );
