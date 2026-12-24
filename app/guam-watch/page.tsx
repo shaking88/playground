@@ -355,6 +355,28 @@ export default function GuamWatchPage() {
             </span>
           </div>
           <SourceBars latest={latest} cheapest={current?.totalPrice ?? null} />
+
+          {/*
+           * 대한항공은 소스 목록에 없다. 왜 없는지 화면에 적지 않으면 "왜 빠졌지?"
+           * 라는 질문이 계속 돌아온다. 자동 조회가 막힌 것이지 빠뜨린 것이 아니다.
+           */}
+          <div className={styles.excluded}>
+            <div className={styles.barHead}>
+              <span className={styles.barName}>대한항공</span>
+              <span className={styles.barNone}>
+                <DashIcon className={styles.iconNone} />
+                자동 조회 불가
+              </span>
+            </div>
+            <p className={styles.excludedNote}>
+              요금 조회 API 가 자동 접속에는 가짜 &ldquo;매진&rdquo; 응답만 돌려줍니다. 사람이 직접
+              열면 정상이니, 직판 특가가 궁금하면{" "}
+              <a className={styles.excludedLink} href="https://www.koreanair.com/" target="_blank" rel="noreferrer">
+                koreanair.com
+              </a>
+              에서 가끔 확인해 보세요.
+            </p>
+          </div>
         </section>
       )}
 

@@ -374,6 +374,26 @@
   flex: none;
 }
 
+/* 자동 조회가 막혀 목록에 못 들어간 사이트 — 왜 없는지 화면에서 바로 읽히게 */
+.excluded {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px dashed var(--line);
+}
+
+.excludedNote {
+  margin: 0.3rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ink3);
+  line-height: 1.6;
+}
+
+.excludedLink {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* ── 추이 그래프 ────────────────────────────────────── */
 
 .chartWrap {
