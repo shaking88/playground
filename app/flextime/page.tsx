@@ -746,7 +746,7 @@ function CalendarCell({
           ? "bg-zinc-100"
           : day.type === "holiday"
             ? "bg-red-50"
-            : day.type === "annual"
+            : isLeave(day.type)
               ? "bg-purple-50"
               : day.type === "off"
                 ? "bg-zinc-100"
@@ -762,6 +762,9 @@ function CalendarCell({
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-zinc-700">
           {Number(day.date.slice(8))}
+          {leaveKind && (
+            <span className="ml-1 font-medium text-purple-600">{TYPE_LABEL[leaveKind]}</span>
+          )}
           {mealEligible && <span title="야근식대 청구 가능 (실근무+휴가 10h30m 이상)"> 🍚</span>}
           {taxiEligible && (
             <span title="야근 택시비 지원 대상 (23시 이후 퇴근 · 근무 8h 이상)"> 🚕</span>
@@ -797,8 +800,6 @@ function CalendarCell({
         </div>
       ) : day.type === "holiday" ? (
         <div className="mt-1.5 text-[11px] font-medium text-red-600">{holidayName ?? "공휴일"}</div>
-      ) : day.type === "annual" ? (
-        <div className="mt-1.5 text-[11px] font-medium text-purple-600">연차</div>
       ) : day.type === "off" ? (
         <div className="mt-1.5 text-[11px] font-medium text-zinc-500">미출근</div>
       ) : null}
