@@ -10,11 +10,13 @@ export interface SavedData {
   manual: Record<string, ManualDayType>;
   /** 날짜("YYYY-MM-DD") → 출퇴근 수정값 */
   overrides: Record<string, { start?: TimeString; end?: TimeString }>;
+  /** 날짜("YYYY-MM-DD") → 반차·반반차 신청 시간대의 시작 시각 */
+  leaveStarts: Record<string, TimeString>;
   /** 마지막 저장 시각 (ISO 문자열) */
   savedAt?: string;
 }
 
-const EMPTY: SavedData = { manual: {}, overrides: {} };
+const EMPTY: SavedData = { manual: {}, overrides: {}, leaveStarts: {} };
 
 function read(): SavedData {
   if (typeof window === "undefined") return { ...EMPTY };
@@ -25,6 +27,7 @@ function read(): SavedData {
     return {
       manual: parsed.manual ?? {},
       overrides: parsed.overrides ?? {},
+      leaveStarts: parsed.leaveStarts ?? {},
       savedAt: parsed.savedAt,
     };
   } catch {
@@ -69,6 +72,7 @@ export function loadAndPrune(curYear: number, curMonth1to12: number): SavedData 
   };
   prune(data.manual);
   prune(data.overrides);
+  prune(data.leaveStarts);
 
   if (changed) write(data);
   return data;

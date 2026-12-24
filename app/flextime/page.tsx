@@ -9,12 +9,14 @@ import {
   isThirdWeekFriday,
   LEAVE_HOURS,
   leaveCreditMinutes,
+  leaveCreditForDay,
   countWorkingDays,
   monthlyBaseHours,
   monthlyMaxHours,
   usesWorkingDayBasis,
   netForDay,
   workCreditMinutes,
+  toTime,
   nightMealGrossNeed,
   nightMealStatus,
   nightMealSummary,
@@ -72,6 +74,8 @@ export default function FlexTimePage() {
   const [overrides, setOverrides] = useState<
     Record<string, { start?: TimeString; end?: TimeString }>
   >({});
+  // 반차·반반차를 신청한 시간대의 시작 시각 (비어 있으면 겹침을 따지지 않고 명목 시간을 더한다)
+  const [leaveStarts, setLeaveStarts] = useState<Record<string, TimeString>>({});
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -85,6 +89,7 @@ export default function FlexTimePage() {
     /* eslint-disable react-hooks/set-state-in-effect */
     setManual(data.manual);
     setOverrides(data.overrides);
+    setLeaveStarts(data.leaveStarts);
     setSavedAt(data.savedAt ?? null);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
@@ -93,9 +98,15 @@ export default function FlexTimePage() {
   function persist(
     nextManual: Record<string, Manual>,
     nextOverrides: Record<string, { start?: TimeString; end?: TimeString }>,
+    nextLeaveStarts: Record<string, TimeString> = leaveStarts,
   ) {
     const at = new Date().toISOString();
-    saveData({ manual: nextManual, overrides: nextOverrides, savedAt: at });
+    saveData({
+      manual: nextManual,
+      overrides: nextOverrides,
+      leaveStarts: nextLeaveStarts,
+      savedAt: at,
+    });
     setSavedAt(at);
   }
 
@@ -142,8 +153,18 @@ export default function FlexTimePage() {
   }, [apiHolidays, manual]);
 
   const days = useMemo<DayPlan[]>(
-    () => buildMonthlyPlan(year, month, holidays, leaveByDate, offDates, overrides, companyPolicy),
-    [year, month, holidays, leaveByDate, offDates, overrides],
+    () =>
+      buildMonthlyPlan(
+        year,
+        month,
+        holidays,
+        leaveByDate,
+        offDates,
+        overrides,
+        companyPolicy,
+        leaveStarts,
+      ),
+    [year, month, holidays, leaveByDate, offDates, overrides, leaveStarts],
   );
 
   const dayByDate = useMemo(
@@ -163,7 +184,7 @@ export default function FlexTimePage() {
   const actualMin = totalNetMinutes(days, companyPolicy);
   const overtimeMin = Math.max(0, actualMin - requiredMin);
   const met = actualMin >= requiredMin;
-  const nightMeal = nightMealSummary(days, companyPolicy); // 근무(실근무+휴가) 10h30m 이상인 날 수 × 1만원
+  const nightMeal = nightMealSummary(days, companyPolicy); // 근무(실근무+휴가) 10h30m 이상인 날 수 × 야근식대 금액
   const nightTaxi = nightTaxiSummary(days, companyPolicy); // 23시 이후 퇴근 + 근무 8h 이상인 날 수
 
   const issues = useMemo(() => validatePlan(days, companyPolicy), [days]);
@@ -174,9 +195,22 @@ export default function FlexTimePage() {
     // 구분을 바꾸면 그 날 출퇴근은 자동 계산값으로 리셋 (반차/반반차는 자동으로 퇴근 -4h/-2h)
     const nextOverrides = { ...overrides };
     delete nextOverrides[date];
+    // 반차·반반차가 아니게 되면 휴가 시간대도 의미가 없으니 지운다
+    const nextLeaveStarts = { ...leaveStarts };
+    if (kind !== "half" && kind !== "quarter") delete nextLeaveStarts[date];
     setManual(nextManual);
     setOverrides(nextOverrides);
-    persist(nextManual, nextOverrides);
+    setLeaveStarts(nextLeaveStarts);
+    persist(nextManual, nextOverrides, nextLeaveStarts);
+  }
+
+  /** 반차·반반차 신청 시간대의 시작 시각. 빈 값이면 "모름"으로 되돌린다 */
+  function setLeaveStart(date: string, value: string) {
+    const next = { ...leaveStarts };
+    if (value) next[date] = value;
+    else delete next[date];
+    setLeaveStarts(next);
+    persist(manual, overrides, next);
   }
 
   function setOverride(date: string, field: "start" | "end", value: string) {
@@ -210,6 +244,7 @@ export default function FlexTimePage() {
       exportedAt: new Date().toISOString(),
       manual,
       overrides,
+      leaveStarts,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -230,9 +265,11 @@ export default function FlexTimePage() {
           throw new Error("형식 오류");
         }
         if (!confirm("현재 계획을 가져온 내용으로 덮어쓸까요?")) return;
+        const nextLeaveStarts = parsed.leaveStarts ?? {};
         setManual(parsed.manual);
         setOverrides(parsed.overrides);
-        persist(parsed.manual, parsed.overrides);
+        setLeaveStarts(nextLeaveStarts);
+        persist(parsed.manual, parsed.overrides, nextLeaveStarts);
       } catch {
         alert("가져오기 실패: 올바른 flextime JSON 파일이 아니에요.");
       }
@@ -422,6 +459,7 @@ export default function FlexTimePage() {
               onSelectType={(kind) => setType(selectedDay.date, kind)}
               onToggleOff={(off) => setType(selectedDay.date, off ? "off" : "work")}
               onChangeTime={(field, v) => setOverride(selectedDay.date, field, v)}
+              onChangeLeaveStart={(v) => setLeaveStart(selectedDay.date, v)}
             />
           )}
 
@@ -440,7 +478,7 @@ export default function FlexTimePage() {
         </div>
 
         {/* 우측 요약 */}
-        <aside className="w-full shrink-0 space-y-4 lg:w-64">
+        <aside className="w-full shrink-0 space-y-4 lg:w-72">
           <div className="rounded-lg bg-zinc-100 p-4">
             <h2 className="text-sm font-bold text-zinc-700">
               {year}년 {month}월 기준
@@ -477,6 +515,11 @@ export default function FlexTimePage() {
               />
               <Row label="실제 근무시간" value={formatDuration(actualMin)} strong />
               <Row
+                label="근무시간 (회사 근태)"
+                value={formatDuration(actualMin + leaveMin)}
+                hint={`기준 ${baseHours}h`}
+              />
+              <Row
                 label="연장 근무시간"
                 value={formatDuration(overtimeMin)}
                 tone={overtimeMin > 0 ? "blue" : undefined}
@@ -502,14 +545,60 @@ export default function FlexTimePage() {
         </aside>
       </div>
 
-      <p className="mt-6 text-xs text-zinc-400">
-        시간 색: <span className="font-medium text-emerald-600">초록=자동</span> ·{" "}
-        <span className="font-medium text-amber-600">노랑=직접 수정</span> ·{" "}
-        <span className="font-medium text-red-600">빨강=공휴일</span> ·{" "}
-        <span className="font-medium text-zinc-600">회색=실제 근무(지난 날·오늘)</span> ·{" "}
-        <span className="font-medium text-orange-600">🍚=근무 10h30m 이상 (야근식대 1만원)</span> ·{" "}
-        <span className="font-medium text-blue-600">🚕=23시 이후 퇴근 + 근무 8h 이상 (야근 택시비 최대 7만원 실비)</span>. 야근식대 판정 근무시간에는 휴가 인정시간(연차 8h/반차 4h/반반차 2h)이 더해집니다. 연차/반차/반반차는 기준 근무시간에서 각각 8h/4h/2h 차감됩니다. 셋째 주 금요일은 출근/미출근(자율 휴무)을 선택할 수 있어요.
-      </p>
+      {/* 범례 — 색/뱃지/계산 방식을 묶어서 */}
+      <div className="mt-6 grid gap-x-8 gap-y-4 text-xs text-zinc-500 sm:grid-cols-2">
+        <section>
+          <h3 className="font-semibold text-zinc-600">시간 색</h3>
+          <ul className="mt-1.5 space-y-1">
+            <li>
+              <Swatch className="bg-emerald-500" /> 초록 — 자동 분배
+            </li>
+            <li>
+              <Swatch className="bg-amber-500" /> 노랑 — 직접 수정
+            </li>
+            <li>
+              <Swatch className="bg-purple-500" /> 보라 — 휴가 (연차·반차·반반차)
+            </li>
+            <li>
+              <Swatch className="bg-red-500" /> 빨강 — 공휴일
+            </li>
+            <li>
+              <Swatch className="bg-zinc-500" /> 회색 — 실제 근무 (지난 날·오늘)
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h3 className="font-semibold text-zinc-600">뱃지</h3>
+          <ul className="mt-1.5 space-y-1">
+            <li>
+              🍚 근무 {formatDuration(companyPolicy.nightMeal.eligibleHours * 60)} 이상 — 야근식대{" "}
+              {companyPolicy.nightMeal.amount.toLocaleString()}원
+            </li>
+            <li>
+              🚕 {companyPolicy.nightTaxi.afterTime} 이후 퇴근 + 근무{" "}
+              {formatDuration(companyPolicy.nightTaxi.minWorkHours * 60)} 이상 — 야근 택시비 최대{" "}
+              {companyPolicy.nightTaxi.maxAmount.toLocaleString()}원 실비
+            </li>
+            <li>ⓘ 마우스를 올리면 실근무·휴가 내역이 보입니다 (휴가일)</li>
+          </ul>
+        </section>
+
+        <section className="sm:col-span-2">
+          <h3 className="font-semibold text-zinc-600">계산 방식</h3>
+          <ul className="mt-1.5 list-disc space-y-1 pl-4">
+            <li>
+              칸에 보이는 숫자는 회사 근태의 <b>근로시간</b>과 같은 기준입니다 (실근무 + 휴가).
+            </li>
+            <li>
+              휴가 신청 시간대가 실제 출퇴근과 겹치면 겹친 만큼은 두 번 세지 않습니다 —
+              반차/반반차를 고를 때 신청 시간을 넣어 주세요.
+            </li>
+            <li>휴게는 합집합이 아니라 실제 체류 기준으로 뺍니다.</li>
+            <li>셋째 주 금요일은 출근/미출근(자율 휴무)을 선택할 수 있어요.</li>
+          </ul>
+        </section>
+      </div>
 
       {/* 일괄 변경 패널 */}
       {bulkMode && (
@@ -635,6 +724,9 @@ function CalendarCell({
     workLike && day.startTime && day.endTime
       ? netForDay(day.startTime, day.endTime, companyPolicy)
       : 0;
+  const credit = workCreditMinutes(day, companyPolicy); // 회사 근태의 "근로시간" 과 같은 값
+  // 휴가일이면 뱃지에 마우스를 올렸을 때 보여줄 내역. 겹친 날은 왜 명목 시간보다 적은지까지 적는다.
+  const creditBreakdown = leaveKind ? leaveBreakdownText(day, leaveKind, net, credit) : null;
   const mealEligible = nightMealStatus(day, companyPolicy) === "eligible";
   const taxiEligible = nightTaxiEligible(day, companyPolicy);
   // 지난 날/오늘 = 실제 근무(진한 회색 라벨), 반차/반반차 = 보라, 시간 수정 = 노랑, 자동 분배 = 초록
@@ -695,14 +787,12 @@ function CalendarCell({
           <div className="text-[11px] tabular-nums text-zinc-500">
             {day.startTime}~{day.endTime}
           </div>
-          <div className={`mt-1 rounded px-1.5 py-0.5 text-center text-xs font-semibold ${pill}`}>
-            {formatDuration(net)}
-            {leaveKind && (
-              <span className="font-medium opacity-80">
-                {" "}
-                ({TYPE_LABEL[leaveKind]} -{LEAVE_HOURS[leaveKind]}h)
-              </span>
-            )}
+          <div
+            title={creditBreakdown ?? undefined}
+            className={`mt-1 flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-center text-xs font-semibold ${pill}`}
+          >
+            {formatDuration(credit)}
+            {creditBreakdown && <InfoIcon />}
           </div>
         </div>
       ) : day.type === "holiday" ? (
@@ -716,6 +806,47 @@ function CalendarCell({
   );
 }
 
+/** 범례의 색 견본 점 */
+function Swatch({ className }: { className: string }) {
+  return (
+    <span
+      className={`mr-1 inline-block h-2 w-2 translate-y-[-1px] rounded-full align-middle ${className}`}
+      aria-hidden="true"
+    />
+  );
+}
+
+/** 뱃지에 정보가 더 있다는 표시 (마우스 오버 시 내역이 뜬다) */
+function InfoIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="8" cy="4.9" r="0.95" fill="currentColor" />
+      <path d="M8 7.2v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * 휴가일 근무시간의 내역 문구.
+ * 휴가 시간대가 실제 출퇴근과 겹치면 명목 시간보다 적게 인정되므로 그 이유까지 적는다.
+ */
+function leaveBreakdownText(
+  day: DayPlan,
+  leaveKind: LeaveKind,
+  net: number,
+  credit: number,
+): string {
+  const label = TYPE_LABEL[leaveKind];
+  const leaveMin = credit - net;
+  const nominal = LEAVE_HOURS[leaveKind] * 60;
+  const overlap = nominal - leaveMin;
+  const base = `실근무 ${formatDuration(net)} + ${label} ${formatDuration(leaveMin)} = ${formatDuration(credit)}`;
+  if (overlap <= 0) return base;
+  return `${base}
+(${label} ${formatDuration(nominal)} 중 ${formatDuration(overlap)} 은 실제 근무와 겹쳐 제외)`;
+}
+
 function DayEditor({
   day,
   holidayName,
@@ -724,6 +855,7 @@ function DayEditor({
   onSelectType,
   onToggleOff,
   onChangeTime,
+  onChangeLeaveStart,
 }: {
   day: DayPlan;
   holidayName?: string;
@@ -732,6 +864,7 @@ function DayEditor({
   onSelectType: (kind: Manual) => void;
   onToggleOff: (off: boolean) => void;
   onChangeTime: (field: "start" | "end", value: string) => void;
+  onChangeLeaveStart: (value: string) => void;
 }) {
   const workLike = isWorkLike(day.type);
   const leaveKind = isLeave(day.type) ? day.type : null;
@@ -745,8 +878,15 @@ function DayEditor({
       : 0;
   const meal = nightMealStatus(day, companyPolicy);
   const taxiEligible = nightTaxiEligible(day, companyPolicy);
-  const mealBase = workCreditMinutes(day, companyPolicy); // 실근무 + 휴가 인정시간
+  const mealBase = workCreditMinutes(day, companyPolicy); // 회사 기준 근무시간(실근무 + 휴가, 겹침 제거)
   const mealNeed = nightMealGrossNeed(day, companyPolicy); // 기준까지 더 있어야 하는 체류(분)
+  const leaveCredit = leaveKind ? leaveCreditForDay(day, companyPolicy) : 0;
+  // 휴가 시간대를 넣었는데 실제 출퇴근과 겹치면 그 만큼은 두 번 세지 않는다
+  const leaveOverlap = leaveKind ? LEAVE_HOURS[leaveKind] * 60 - leaveCredit : 0;
+  const leaveEnd =
+    leaveKind && day.leaveStart
+      ? toTime(toMinutes(day.leaveStart) + LEAVE_HOURS[leaveKind] * 60)
+      : null;
   const core = workLike ? companyPolicy.coreTime[day.weekday] : undefined;
   // 셋째 주 금요일이면서 공휴일/휴가가 아닐 때만 자율 휴무(출근/미출근) 선택 노출
   const showOffToggle = isThirdWeekFri && (currentType === "work" || currentType === "off");
@@ -812,6 +952,50 @@ function DayEditor({
               미출근
             </button>
           </div>
+        </div>
+      )}
+
+      {/* 반차·반반차 신청 시간대 — 실제 출퇴근과 겹치면 겹친 만큼은 근무시간에 두 번 세지 않는다 */}
+      {leaveKind && leaveKind !== "annual" && (
+        <div className="mt-4 rounded-lg bg-purple-50 p-3">
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-purple-700">
+                {TYPE_LABEL[leaveKind]} 신청 시간
+              </span>
+              <input
+                type="time"
+                step={600}
+                value={day.leaveStart ?? ""}
+                onChange={(e) => onChangeLeaveStart(e.target.value)}
+                className="rounded-lg border border-purple-300 bg-white px-3 py-2 text-sm tabular-nums shadow-sm focus:border-purple-500 focus:outline-none"
+              />
+            </label>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-purple-700">~ 종료</span>
+              <span className="py-2 text-sm font-semibold tabular-nums text-purple-800">
+                {leaveEnd ?? "—"}
+                <span className="ml-1 font-normal opacity-70">
+                  ({LEAVE_HOURS[leaveKind]}h)
+                </span>
+              </span>
+            </div>
+            {!day.leaveStart && (
+              <button
+                onClick={() => onChangeLeaveStart(companyPolicy.defaultLeaveStart[leaveKind] ?? "")}
+                className="rounded-md bg-white px-3 py-2 text-xs font-medium text-purple-700 ring-1 ring-purple-200 hover:bg-purple-100"
+              >
+                기본값 {companyPolicy.defaultLeaveStart[leaveKind]} 넣기
+              </button>
+            )}
+          </div>
+          <p className="mt-2 text-[11px] text-purple-600">
+            {day.leaveStart
+              ? leaveOverlap > 0
+                ? `실제 출퇴근과 ${formatDuration(leaveOverlap)} 겹칩니다 — 회사 근태처럼 겹친 만큼은 빼고 ${formatDuration(leaveCredit)} 만 인정합니다.`
+                : "실제 출퇴근과 겹치지 않아 휴가 전체가 인정됩니다."
+              : "비워 두면 겹침을 알 수 없어 명목 시간을 그대로 더합니다. 회사 근태와 분 단위로 맞추려면 신청한 시간을 넣어 주세요."}
+          </p>
         </div>
       )}
 
@@ -881,17 +1065,23 @@ function DayEditor({
             <span className="text-xs text-zinc-500">실근무</span>
             <span className="py-2 text-base font-bold text-emerald-600">
               {formatDuration(net)}
-              {leaveKind && (
-                <span className="ml-1.5 text-sm font-medium text-purple-600">
-                  ({TYPE_LABEL[leaveKind]} -{LEAVE_HOURS[leaveKind]}h)
-                </span>
-              )}
             </span>
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-xs text-zinc-500">체류</span>
             <span className="py-2 text-base font-semibold text-zinc-600">
               {formatDuration(gross)}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-zinc-500">근무시간 (회사 근태)</span>
+            <span className="py-2 text-base font-bold text-zinc-900">
+              {formatDuration(mealBase)}
+              {leaveKind && (
+                <span className="ml-1.5 text-sm font-medium text-purple-600">
+                  (실근무 + {TYPE_LABEL[leaveKind]} {formatDuration(leaveCredit)})
+                </span>
+              )}
             </span>
           </div>
         </div>
@@ -921,15 +1111,25 @@ function Row({
   tone?: "blue" | "orange";
 }) {
   return (
-    <div className="flex items-baseline justify-between">
-      <dt className="text-zinc-500">{label}</dt>
-      <dd
-        className={`tabular-nums ${strong ? "text-base font-bold" : "font-semibold"} ${
-          tone === "blue" ? "text-blue-600" : tone === "orange" ? "text-orange-600" : "text-zinc-800"
-        }`}
-      >
-        {value}
-        {hint && <span className="ml-1 text-[10px] font-normal text-zinc-400">{hint}</span>}
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="leading-snug text-zinc-500">{label}</dt>
+      <dd className="shrink-0 text-right">
+        <span
+          className={`tabular-nums ${strong ? "text-base font-bold" : "font-semibold"} ${
+            tone === "blue"
+              ? "text-blue-600"
+              : tone === "orange"
+                ? "text-orange-600"
+                : "text-zinc-800"
+          }`}
+        >
+          {value}
+        </span>
+        {hint && (
+          <span className="mt-0.5 block text-[10px] font-normal leading-tight text-zinc-400">
+            {hint}
+          </span>
+        )}
       </dd>
     </div>
   );

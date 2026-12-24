@@ -20,12 +20,13 @@ export function toTime(minutes: number): TimeString {
   return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 
-/** 분 → "Hh Mm" 사람이 읽는 형식 (예: 510 → "8h 30m") */
+/** 분 → "Hh Mm" 사람이 읽는 형식 (예: 510 → "8h 30m", 40 → "40m", 0 → "0h") */
 export function formatDuration(minutes: number): string {
   const m = Math.round(minutes);
   const hh = Math.floor(m / 60);
   const mm = m % 60;
-  return mm === 0 ? `${hh}h` : `${hh}h ${mm}m`;
+  if (mm === 0) return `${hh}h`;
+  return hh === 0 ? `${mm}m` : `${hh}h ${mm}m`;
 }
 
 // ───────────────────────── 휴게시간 ─────────────────────────
@@ -236,6 +237,7 @@ export function buildMonthlyPlan(
   offDates: Set<string>, // 근무 미편성(셋째 주 금요일 자율 휴무) "YYYY-MM-DD"
   overrides: Record<string, { start?: TimeString; end?: TimeString }>,
   policy: FlexTimePolicy,
+  leaveStarts: Record<string, TimeString> = {}, // 반차·반반차 신청 시간대의 시작 시각
 ): DayPlan[] {
   const month = month1to12 - 1;
   const total = daysInMonth(year, month1to12);
@@ -257,13 +259,17 @@ export function buildMonthlyPlan(
     else if (offDates.has(date)) type = "off"; // 미출근: 근무 없음, 기준시간 차감 없음(재분배)
 
     const plan: DayPlan = { date, weekday: wd, type };
+    if (type === "half" || type === "quarter") plan.leaveStart = leaveStarts[date];
     const ov = overrides[date];
     const fixed = ov && ov.start && ov.end ? { start: ov.start, end: ov.end } : null;
 
-    // 휴가는 종류를 불문하고(직접 수정한 날 포함) 분배 목표에서 명목 시간만큼 뺀다.
+    // 휴가는 종류를 불문하고(직접 수정한 날 포함) 분배 목표에서 뺀다.
     // 요약의 필요 근무시간(leaveCreditMinutes)과 같은 기준이어야 연장이 부풀지 않는다.
+    // 시간이 고정된 휴가일은 겹침을 뺀 실제 인정분으로, 그 외에는 명목 시간으로 뺀다.
     if (type === "annual" || type === "half" || type === "quarter") {
-      leaveDeductMin += LEAVE_HOURS[type] * 60;
+      leaveDeductMin += fixed
+        ? leaveCreditForDay({ ...plan, startTime: fixed.start, endTime: fixed.end }, policy)
+        : LEAVE_HOURS[type] * 60;
     }
 
     if (type === "work" && policy.mandatoryLeave[wd]) {
@@ -304,8 +310,12 @@ export function buildMonthlyPlan(
     flexIdx.forEach((dayIdx, k) => {
       const share = (base + (k < extra ? 1 : 0)) * unit;
       const net = Math.max(0, share - cuts[k]);
-      days[dayIdx].startTime = policy.defaultStartTime;
-      days[dayIdx].endTime = endFromNet(policy.defaultStartTime, net, policy);
+      // 휴가 시간대를 넣은 날은 그 구간이 끝난 뒤부터 일하는 것으로 둔다.
+      // 겹치면 합집합에서 겹친 만큼이 빠져 그 날 몫(share)을 못 채우기 때문이다.
+      const window = leaveWindow(days[dayIdx], policy);
+      const start = window ? toTime(window.end) : policy.defaultStartTime;
+      days[dayIdx].startTime = start;
+      days[dayIdx].endTime = endFromNet(start, net, policy);
     });
   }
 
@@ -398,20 +408,25 @@ export function elapsedNetMinutes(
 
 /**
  * 휴가로 면제되는 근무(분) — 필요 근무시간에서 빼는 값.
- * 연차 종일 8h, 반차 4h, 반반차 2h 를 정액으로 차감한다(휴게 경계와 무관).
- * 그 날 실제 근무 블록은 totalNetMinutes 가 별도로 휴게 규칙에 따라 집계하므로,
- * 휴가는 명목 시간만큼만 더해야 이중 계산 없이 정확하다.
- * 예) 08:00~12:00 + 반차 → 근무 4h + 반차 4h = 8h 차감.
+ * 그 날 근무시간(workCreditMinutes)에서 실근무를 뺀 몫, 즉 "휴가가 실제로 채워준 시간"이다.
+ * 보통은 명목 시간(연차 8h / 반차 4h / 반반차 2h)과 같지만,
+ * 휴가 시간대가 실제 출퇴근과 겹치면 겹친 만큼 줄어든다(회사 근태와 동일).
+ * 예) 반차 10:00~14:00 인데 13:20 출근 → 40분 겹침 → 4h 가 아니라 3h20m.
+ *
+ * 이렇게 두면 "실근무 ≥ 기준 − 휴가" 와 회사의 "실근무+휴가 ≥ 기준" 이 같은 판정이 된다.
  */
 export function leaveCreditMinutes(days: DayPlan[], policy: FlexTimePolicy): number {
-  void policy;
   let sum = 0;
   for (const day of days) {
-    if (day.type === "annual" || day.type === "half" || day.type === "quarter") {
-      sum += LEAVE_HOURS[day.type] * 60;
-    }
+    if (day.type !== "annual" && day.type !== "half" && day.type !== "quarter") continue;
+    sum += leaveCreditForDay(day, policy);
   }
   return sum;
+}
+
+/** 하루치 휴가 인정분(분) — 근무시간에서 실근무를 뺀 몫 */
+export function leaveCreditForDay(day: DayPlan, policy: FlexTimePolicy): number {
+  return workCreditMinutes(day, policy) - netOfWorkBlock(day, policy);
 }
 
 // ───────────────────── 야근식대 · 야근 택시비 ─────────────────────
@@ -426,22 +441,62 @@ function hasWorkBlock(day: DayPlan): boolean {
   return day.type === "work" || day.type === "half" || day.type === "quarter";
 }
 
+/** 출퇴근이 찍힌 근무 블록의 실근무(분). 블록이 없으면 0 */
+function netOfWorkBlock(day: DayPlan, policy: FlexTimePolicy): number {
+  return hasWorkBlock(day) && day.startTime && day.endTime
+    ? netForDay(day.startTime, day.endTime, policy)
+    : 0;
+}
+
+/**
+ * 반차·반반차로 신청한 휴가 구간(자정 기준 분). 없으면 null.
+ * 종료는 시작 + 휴가 길이(반차 4h / 반반차 2h)다.
+ * 연차는 종일이라 구간을 따질 일이 없고, 시작 시각이 비어 있으면 겹침을 알 수 없으므로 null.
+ */
+export function leaveWindow(
+  day: DayPlan,
+  policy: FlexTimePolicy,
+): { start: number; end: number } | null {
+  void policy;
+  if (day.type !== "half" && day.type !== "quarter") return null;
+  if (!day.leaveStart) return null;
+  const start = toMinutes(day.leaveStart);
+  return { start, end: start + LEAVE_HOURS[day.type] * 60 };
+}
+
 /** 야근식대 판정 — none(해당 없음) / near(조금 더 있으면 가능) / eligible(청구 가능) */
 export type NightMealStatus = "none" | "near" | "eligible";
 
 /**
- * 하루치 근무인정시간(분) = 실근무(휴게 차감 후) + 휴가 명목시간.
- * 휴가도 근무시간으로 인정되므로 연차 8h / 반차 4h / 반반차 2h 를 그대로 더한다.
- * 근무 블록이 없는 날(공휴일·주말·미출근)은 0.
- * 야근식대와 야근 택시비 판정이 이 값을 함께 쓴다.
+ * 하루치 근무시간(분) — 회사 근태 시스템의 "근로시간" 칸과 같은 값.
+ * 휴가도 근무로 인정되므로 실근무에 휴가시간을 더하되, 겹치는 부분은 두 번 세지 않는다.
+ *
+ *   근무시간 = |휴가 구간 ∪ 출퇴근 구간| − 휴게(실제 체류 기준)
+ *
+ * 휴게를 합집합이 아니라 **실제 체류** 기준으로 빼는 게 핵심이다.
+ * 회사 2026-12 실적으로 검증 — 12/08 반차 10:00~14:00 + 근무 13:20~23:00 은
+ * 합집합 13h 지만 휴게는 체류 9h40m 기준인 60분만 빠져서 12h 다(90분이 아니다).
+ *
+ * 휴가 시간대를 모르면(leaveStart 없음) 겹침을 알 수 없으므로 명목 시간을 그대로 더한다.
+ * 근무 블록이 없는 날(공휴일·주말·미출근)은 0, 연차는 8h.
+ *
+ * 야근식대·야근 택시비 판정도 이 값을 쓴다.
  * 예) 반차 + 08:30~15:30 체류 → 실근무 6h30m + 휴가 4h = 10h30m
  */
 export function workCreditMinutes(day: DayPlan, policy: FlexTimePolicy): number {
-  const worked =
-    hasWorkBlock(day) && day.startTime && day.endTime
-      ? netForDay(day.startTime, day.endTime, policy)
-      : 0;
-  return worked + leaveMinutes(day.type);
+  const worked = netOfWorkBlock(day, policy);
+  const nominal = leaveMinutes(day.type);
+
+  const window = leaveWindow(day, policy);
+  if (!window || !hasWorkBlock(day) || !day.startTime || !day.endTime) return worked + nominal;
+
+  const s = toMinutes(day.startTime);
+  const e = toMinutes(day.endTime);
+  // 떨어져 있으면 겹칠 게 없으니 그냥 더한다
+  if (window.end < s || window.start > e) return worked + nominal;
+
+  const union = Math.max(e, window.end) - Math.min(s, window.start);
+  return union - breakForGross(e - s, policy);
 }
 
 /**
@@ -461,7 +516,8 @@ export function nightMealStatus(day: DayPlan, policy: FlexTimePolicy): NightMeal
  */
 export function nightMealGrossNeed(day: DayPlan, policy: FlexTimePolicy): number {
   if (!hasWorkBlock(day) || !day.startTime || !day.endTime) return 0;
-  const needNet = policy.nightMeal.eligibleHours * 60 - leaveMinutes(day.type);
+  // 휴가 인정분은 겹침을 뺀 실제 몫으로 — 그래야 "얼마나 더" 가 근무시간 판정과 어긋나지 않는다
+  const needNet = policy.nightMeal.eligibleHours * 60 - leaveCreditForDay(day, policy);
   const needGross = grossFromNet(needNet, policy);
   const gross = toMinutes(day.endTime) - toMinutes(day.startTime);
   return Math.max(0, needGross - gross);

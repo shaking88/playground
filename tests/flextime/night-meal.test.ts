@@ -96,12 +96,18 @@ describe("nightMealSummary", () => {
       workday("2026-12-09", "08:30", "21:00"), // 실근무 11h30m → eligible
       workday("2026-12-10", "08:30", "17:30"), // 실근무  8h00m → none
     ];
-    expect(nightMealSummary(days, companyPolicy)).toEqual({ count: 2, amount: 20000 });
+    expect(nightMealSummary(days, companyPolicy)).toEqual({
+      count: 2,
+      amount: 2 * companyPolicy.nightMeal.amount,
+    });
   });
 
   it("반차에 늦게까지 있은 날도 센다", () => {
     const days = [workday("2026-12-07", "08:30", "17:30"), leaveDay("half", "08:30", "15:30")];
-    expect(nightMealSummary(days, companyPolicy)).toEqual({ count: 1, amount: 10000 });
+    expect(nightMealSummary(days, companyPolicy)).toEqual({
+      count: 1,
+      amount: companyPolicy.nightMeal.amount,
+    });
   });
 
   it("청구 가능한 날이 없으면 0건 0원이다", () => {

@@ -53,6 +53,13 @@ export interface FlexTimePolicy {
   /** 요일별 강제 퇴근 시각 (예: 금요일 15:00). 없는 요일은 생략 */
   mandatoryLeave: Partial<Record<Weekday, TimeString>>;
 
+  /**
+   * 반차·반반차를 새로 지정할 때 채워 넣을 기본 시작 시각.
+   * 휴가 시간대를 알아야 실제 출퇴근과 겹치는 부분을 두 번 세지 않는다.
+   * 연차는 종일이라 시간대가 필요 없어서 생략한다.
+   */
+  defaultLeaveStart: Partial<Record<LeaveKind, TimeString>>;
+
   /** 공휴일 1일당 월 목표에서 차감할 시간 (예: 8) */
   holidayDeductHours: number;
 
@@ -113,4 +120,10 @@ export interface DayPlan {
   startTime?: TimeString;
   /** 퇴근 시각 (계산 결과 또는 사용자 지정) */
   endTime?: TimeString;
+  /**
+   * 반차·반반차를 신청한 시작 시각. 종료는 시작 + 휴가 길이(반차 4h / 반반차 2h).
+   * 회사 근태는 이 구간과 실제 출퇴근 구간을 합집합으로 묶어 근무시간을 센다.
+   * 비어 있으면 겹침을 알 수 없으므로 명목 시간을 그대로 더한다.
+   */
+  leaveStart?: TimeString;
 }

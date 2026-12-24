@@ -32,6 +32,9 @@ export const companyPolicy: FlexTimePolicy = {
   // 강제 퇴근 요일 없음 (금요일도 다른 평일과 동일하게 시간 제한 없이 근무)
   mandatoryLeave: {},
 
+  // 반차·반반차 기본 시간대 — 반차 10:00~14:00 (코어타임 시작부터), 반반차 13:00~15:00 (코어타임 끝 2시간)
+  defaultLeaveStart: { half: "10:00", quarter: "13:00" },
+
   // 공휴일 1일당 -8시간
   holidayDeductHours: 8,
 
