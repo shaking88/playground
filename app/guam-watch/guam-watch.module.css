@@ -29,6 +29,14 @@
   color: #666;
 }
 
+.unconfirmed {
+  display: inline-block;
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: #a06000;
+}
+
 .note {
   font-size: 0.85rem;
   color: #888;

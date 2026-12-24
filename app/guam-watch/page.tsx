@@ -1,7 +1,7 @@
 import { EARLIEST_DEPART_MIN, HISTORY_PATH, LATEST_ARRIVE_MIN, QUERY } from "./lib/config";
 import { readHistory } from "./lib/history";
-import { summarize } from "./lib/summary";
-import type { Quote, SourceName } from "./lib/types";
+import { headlineState, structureLine, summarize } from "./lib/summary";
+import type { SourceName } from "./lib/types";
 import styles from "./guam-watch.module.css";
 
 export const dynamic = "force-dynamic";
@@ -24,21 +24,15 @@ function hm(min: number): string {
   return `${h}:${m}`;
 }
 
-/**
- * 가격 한 줄에 구조를 같이 적는다. 금액만 보여주면 왕복인지 편도 2장인지
- * 알 수 없어서, 이 줄만 읽고 체크아웃했다가 더 비싼 왕복을 사게 될 수
- * 있다 — 메일에서 이미 한 번 지적된 문제라 화면에서도 같은 원칙을 쓴다.
- */
-function structureLine(quote: Quote): string {
-  if (quote.structure === "oneways" && quote.legPrices) {
-    return `편도 2장 (가는 편 ${won(quote.legPrices.out)} + 오는 편 ${won(quote.legPrices.in)})`;
-  }
-  return "왕복 1장";
+/** KST ISO "YYYY-MM-DDTHH:MM:ss+09:00" 에서 "YYYY-MM-DD HH:MM" 만 뽑는다 */
+function stamp(at: string): string {
+  return at.slice(0, 16).replace("T", " ");
 }
 
 export default function GuamWatchPage() {
   const history = readHistory(HISTORY_PATH);
   const days = summarize(history);
+  const headline = headlineState(history);
   const latest = history.runs.at(-1);
 
   return (
@@ -54,17 +48,25 @@ export default function GuamWatchPage() {
 
       <section>
         <h2>역대 최저가</h2>
-        {history.lowest ? (
+        {headline.kind === "none" ? (
+          <p>아직 조건에 맞는 편을 찾지 못했습니다.</p>
+        ) : (
           <p className={styles.lowest}>
-            {won(history.lowest.quote.totalPrice)}
-            <span className={styles.structureTag}> · {structureLine(history.lowest.quote)}</span>
+            {won(headline.sighting.quote.totalPrice)}
+            <span className={styles.structureTag}> · {structureLine(headline.sighting.quote)}</span>
             <br />
             <span className={styles.when}>
-              {history.lowest.at.slice(0, 16).replace("T", " ")} · {SOURCE_LABEL[history.lowest.quote.source]}
+              {stamp(headline.sighting.at)} · {SOURCE_LABEL[headline.sighting.quote.source]}
             </span>
+            {headline.kind === "unconfirmed" && (
+              <>
+                <br />
+                <span className={styles.unconfirmed}>
+                  아직 확정되지 않았습니다 — 알림 메일이 나가야 역대 최저가로 확정됩니다. 다음 조회에서 메일이 보내지면 이 값이 그대로 확정됩니다.
+                </span>
+              </>
+            )}
           </p>
-        ) : (
-          <p>아직 조건에 맞는 편을 찾지 못했습니다.</p>
         )}
       </section>
 
@@ -109,8 +111,8 @@ export default function GuamWatchPage() {
 
       {latest && (
         <section>
-          <h2>마지막 조회 — {latest.at.slice(0, 16).replace("T", " ")}</h2>
-          <p className={styles.note}>사이트별 최저가 (왕복 1장 기준 — 편도 2장 비교는 위 역대 최저가만 반영합니다)</p>
+          <h2>마지막 조회 — {stamp(latest.at)}</h2>
+          <p className={styles.note}>사이트별 최저가 (왕복·편도 중 더 싼 쪽)</p>
           <ul className={styles.sources}>
             {(Object.keys(SOURCE_LABEL) as SourceName[]).map((name) => {
               const failed = latest.failures.includes(name);

@@ -35,3 +35,70 @@ export function summarize(h: History): DaySummary[] {
 
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** at·quote 쌍. history.lowest 와 같은 모양이라 화면이 둘을 같은 방식으로 그릴 수 있다 */
+export interface LowestSighting {
+  at: string;
+  quote: Quote;
+}
+
+/**
+ * 기록 전체에서 실제로 관측된 것 중 최저가. history.lowest 와 다르다 —
+ * history.lowest 는 알림 메일이 실제로 나가야만 갱신된다(run.ts 참고). 메일
+ * 발송이 계속 실패하면(앱 비밀번호 만료 등) history.lowest 는 더 싼 값을
+ * 찾고도 며칠이고 null 로 남을 수 있다. 화면은 "한 번도 못 찾았다"와
+ * "찾긴 했는데 메일이 아직 안 나가서 확정 전이다"를 구분해야 하므로, run
+ * 들을 직접 훑어 진짜 관측치를 구한다.
+ */
+export function observedLowest(h: History): LowestSighting | null {
+  let lowest: LowestSighting | null = null;
+  for (const run of h.runs) {
+    if (run.best === null) continue;
+    if (lowest === null || run.best.totalPrice < lowest.quote.totalPrice) {
+      lowest = { at: run.at, quote: run.best };
+    }
+  }
+  return lowest;
+}
+
+/**
+ * 역대 최저가 헤드라인이 보여줄 세 가지 상태.
+ * - "none": 조건에 맞는 편을 한 번도 찾지 못했다
+ * - "confirmed": history.lowest 가 있다 — 알림 메일이 나간, 공식 역대 최저가
+ * - "unconfirmed": 찾기는 했지만(observedLowest) 메일이 아직 안 나가 확정 전이다
+ */
+export type HeadlineState =
+  | { kind: "none" }
+  | { kind: "confirmed"; sighting: LowestSighting }
+  | { kind: "unconfirmed"; sighting: LowestSighting };
+
+export function headlineState(h: History): HeadlineState {
+  if (h.lowest) return { kind: "confirmed", sighting: h.lowest };
+  const observed = observedLowest(h);
+  if (observed) return { kind: "unconfirmed", sighting: observed };
+  return { kind: "none" };
+}
+
+/**
+ * 가격 한 줄에 구조를 같이 적는다. 금액만 보여주면 왕복인지 편도 2장인지
+ * 알 수 없어서, 이 줄만 읽고 체크아웃했다가 더 비싼 왕복을 사게 될 수
+ * 있다 — 메일에서 이미 한 번 지적된 문제라 화면에서도 같은 원칙을 쓴다.
+ *
+ * structure 가 "oneways" 면 legPrices 유무와 무관하게 항상 "편도 2장"이라고
+ * 말한다 — legPrices 가 없다고 "왕복 1장"으로 빠지면, 이 기능이 막으려는
+ * 바로 그 실수(편도 2장 가격을 왕복으로 안내)를 조용히 저지르게 된다.
+ * legPrices 가 있으면 내역을 덧붙일 뿐, 구조 라벨 자체는 거기서 따오지 않는다.
+ */
+export function structureLine(quote: Quote): string {
+  if (quote.structure === "oneways") {
+    if (quote.legPrices) {
+      return `편도 2장 (가는 편 ${won(quote.legPrices.out)} + 오는 편 ${won(quote.legPrices.in)})`;
+    }
+    return "편도 2장";
+  }
+  return "왕복 1장";
+}
+
+function won(n: number): string {
+  return `₩${n.toLocaleString("ko-KR")}`;
+}

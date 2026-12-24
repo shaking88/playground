@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyHistory, recordRun, type History } from "../../app/guam-watch/lib/history";
-import { summarize } from "../../app/guam-watch/lib/summary";
+import { headlineState, observedLowest, structureLine, summarize } from "../../app/guam-watch/lib/summary";
 import type { Quote } from "../../app/guam-watch/lib/types";
 
 /** 왕복 1장 Quote. oneways 로 만들고 싶으면 opts 로 덮어쓴다 */
@@ -105,5 +105,80 @@ describe("summarize", () => {
     );
     expect(out[0].lowest).toBe(2_245_100);
     expect(out[0].lowestStructure).toBe("oneways");
+  });
+});
+
+describe("observedLowest", () => {
+  it("빈 기록은 null", () => {
+    expect(observedLowest(emptyHistory())).toBeNull();
+  });
+
+  it("run 들 중 진짜 최저가를 날짜와 무관하게 돌려준다", () => {
+    const h = withRuns(
+      ["2026-12-23T13:00:00+09:00", quote(2_293_700)],
+      ["2026-12-24T09:00:00+09:00", quote(2_245_100, { structure: "oneways", legPrices: { out: 1_121_600, in: 1_123_500 } })],
+    );
+    const out = observedLowest(h);
+    expect(out?.quote.totalPrice).toBe(2_245_100);
+    expect(out?.quote.structure).toBe("oneways");
+  });
+
+  it("조건에 맞는 편이 한 번도 없었으면 null", () => {
+    expect(observedLowest(withRuns(["2026-12-23T13:00:00+09:00", null]))).toBeNull();
+  });
+});
+
+describe("headlineState", () => {
+  it("조건에 맞는 편을 한 번도 못 찾았으면 none", () => {
+    expect(headlineState(emptyHistory())).toEqual({ kind: "none" });
+  });
+
+  it("history.lowest 가 있으면 confirmed — 알림 메일이 실제로 나간 값이다", () => {
+    const h = withRuns(["2026-12-23T13:00:00+09:00", quote(2_293_700)]);
+    const out = headlineState(h);
+    expect(out.kind).toBe("confirmed");
+  });
+
+  // run.ts 는 알림 메일이 실제로 나가야만 history.lowest 를 올린다. 메일 발송이
+  // 계속 실패하면(앱 비밀번호 만료 등) 더 싼 값을 찾고도 history.lowest 는
+  // null 로 남는다 — 이때 화면이 "한 번도 못 찾았다"라고 하면 거짓이다.
+  // "찾았지만 아직 확정 전"이라고 구분해서 말해야 한다.
+  it("찾았지만 history.lowest 가 비어 있으면(메일 미발송) unconfirmed", () => {
+    const found = withRuns([
+      "2026-12-23T15:28:01+09:00",
+      quote(2_245_100, { structure: "oneways", legPrices: { out: 1_121_600, in: 1_123_500 } }),
+    ]);
+    // 메일 발송 실패를 흉내낸다: run 은 기록됐지만 lowest 커밋은 안 됐다.
+    const h: History = { ...found, lowest: null };
+
+    const out = headlineState(h);
+    expect(out.kind).toBe("unconfirmed");
+    if (out.kind !== "unconfirmed") throw new Error("unreachable");
+    expect(out.sighting.quote.totalPrice).toBe(2_245_100);
+    expect(out.sighting.quote.structure).toBe("oneways");
+  });
+});
+
+describe("structureLine", () => {
+  it("왕복 1장이면 그렇게 말한다", () => {
+    expect(structureLine(quote(2_293_700, { structure: "roundtrip" }))).toBe("왕복 1장");
+  });
+
+  it("편도 2장이고 legPrices 가 있으면 내역을 덧붙인다", () => {
+    const line = structureLine(
+      quote(2_245_100, { structure: "oneways", legPrices: { out: 1_121_600, in: 1_123_500 } }),
+    );
+    expect(line).toContain("편도 2장");
+    expect(line).toContain("₩1,121,600");
+    expect(line).toContain("₩1,123,500");
+  });
+
+  // legPrices 는 optional 이다. 없다고 "왕복 1장"으로 떨어지면, 편도 2장
+  // 가격을 왕복으로 안내하는 — 이 기능 전체가 막으려는 바로 그 실수가 된다.
+  // structure 라벨은 legPrices 유무가 아니라 structure 필드에서만 와야 한다.
+  it("편도 2장인데 legPrices 가 없어도 왕복이라고 하지 않는다", () => {
+    const line = structureLine(quote(2_245_100, { structure: "oneways", legPrices: undefined }));
+    expect(line).toContain("편도 2장");
+    expect(line).not.toContain("왕복");
   });
 });
