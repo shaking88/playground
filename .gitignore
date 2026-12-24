@@ -44,3 +44,4 @@ next-env.d.ts
 # guam-watch
 /data/chrome-profile/
 /data/guam-check.log
+/data/guam-check.state.json

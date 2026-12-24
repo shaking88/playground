@@ -3,6 +3,7 @@ import { readHistory, type RunRecord } from "./lib/history";
 import { perPersonAverage } from "./lib/people";
 import { observedLowest, summarize, type DaySummary } from "./lib/summary";
 import type { Leg, Quote, SourceName } from "./lib/types";
+import CheckButton from "./CheckButton";
 import styles from "./guam-watch.module.css";
 
 export const dynamic = "force-dynamic";
@@ -352,6 +353,8 @@ export default function GuamWatchPage() {
         {minuteLabel(EARLIEST_DEPART_MIN)} 이후 출발 · {minuteLabel(LATEST_ARRIVE_MIN)} 이전 도착
         (한국 시간)
       </p>
+
+      <CheckButton />
 
       {/* 현재 vs 역대 */}
       <section className={styles.compare}>
