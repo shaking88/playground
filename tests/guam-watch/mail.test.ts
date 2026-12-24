@@ -102,6 +102,20 @@ describe("buildBody", () => {
     expect(body).toContain(best.deepLink);
   });
 
+  // perSource 가 이제 왕복·편도 중 더 싼 쪽을 담으므로(run.ts), 표 제목만 보고
+  // "전부 왕복 가격"이라고 오해하지 않도록 제목 자체에 구조를 밝힌다
+  it("사이트별 최저가 표 제목이 왕복·편도 둘 다일 수 있음을 밝힌다", () => {
+    const body = buildBody({
+      best,
+      prev: null,
+      perSource: { naver: null, skyscanner: 2_338_900, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    expect(body).toContain("사이트별 최저가");
+    expect(body).toContain("왕복·편도 중 더 싼 쪽");
+  });
+
   it("결과가 없는 소스는 표에 '없음' 으로 적는다", () => {
     const body = buildBody({
       best,

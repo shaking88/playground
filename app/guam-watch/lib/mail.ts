@@ -120,7 +120,14 @@ export function buildBody(a: MailArgs): string {
   if (a.best.inboundDeepLink) lines.push(`  오는 편: ${a.best.inboundDeepLink}`);
   lines.push("");
 
-  lines.push("사이트별 최저가");
+  // perSource 는 이제 왕복·편도 2장 중 그 소스에서 더 싼 쪽이다(run.ts 참고).
+  // 제목을 "사이트별 최저가"로만 두면, 독자는 이게 전부 왕복 가격인 줄 알고
+  // 헤드라인(편도 2장 합계일 수 있다)과 숫자가 다르면 둘 중 하나가 틀렸다고
+  // 의심한다 — 폰에서 훑어볼 때 가장 오독하기 쉬운 지점이라 제목에서부터
+  // "구조 안 가리고 더 싼 쪽"임을 밝힌다. 행마다 "(편도)" 를 다는 대신
+  // 제목 한 줄로 설명하는 쪽을 골랐다 — 대부분의 소스는 아직 왕복만 있어서
+  // 행마다 달면 거의 다 "(왕복)" 으로 도배돼 오히려 훑어보기 어려워진다.
+  lines.push("사이트별 최저가 (왕복·편도 중 더 싼 쪽)");
   for (const name of Object.keys(SOURCE_LABEL) as SourceName[]) {
     const price = a.perSource[name];
     const isFailed = a.failures.includes(name);

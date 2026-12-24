@@ -338,3 +338,50 @@ describe("runCheck — 편도 2장 비교", () => {
     expect(best?.legPrices).toEqual({ out: 1_121_600, in: 1_123_500 });
   });
 });
+
+describe("runCheck — perSource 는 소스별 진짜 최저가다 (왕복·편도 중 더 싼 쪽)", () => {
+  // Task 16 리뷰에서 지적된 결함: perSource 가 왕복만 보고 있어서, 메일 헤드라인은
+  // 편도 조합 가격(더 쌈)을 말하는데 표는 같은 소스를 더 비싼 왕복 가격으로 적어
+  // "같은 소스인데 가격이 다른" 모순이 생겼다. perSource 는 왕복 Quote[]·편도
+  // Quote[] 를 합친 전체에서 소스별 최저가를 뽑아야 모순이 없다.
+
+  it("편도 조합이 왕복보다 싼 소스는 perSource 에 편도 합계가 찍힌다", async () => {
+    const naver = fakeSourceWithLegs(
+      "naver",
+      [quote("naver", 2_293_700)],
+      [legQuote("naver", "out", 1_121_600), legQuote("naver", "in", 1_123_500)],
+    );
+    const { d, saved } = deps({ sources: [naver] });
+    await runCheck(d);
+    // 편도 합(2,245,100)이 왕복(2,293,700)보다 싸므로 표에도 이 값이 찍혀야
+    // 헤드라인(최저가 2,245,100)과 모순이 없다
+    expect(saved[0].runs[0].perSource.naver).toBe(1_121_600 + 1_123_500);
+  });
+
+  it("편도 조회를 안 하는(왕복만 있는) 소스는 기존처럼 왕복 최저가 그대로다", async () => {
+    const skyscanner = fakeSource("skyscanner", [quote("skyscanner", 2_338_900)]);
+    const { d, saved } = deps({ sources: [skyscanner] });
+    await runCheck(d);
+    expect(saved[0].runs[0].perSource.skyscanner).toBe(2_338_900);
+  });
+
+  it("같은 소스에 왕복·편도가 둘 다 있어도 왕복이 더 싸면 왕복 최저가를 보여준다", async () => {
+    const naver = fakeSourceWithLegs(
+      "naver",
+      [quote("naver", 2_200_000)],
+      [legQuote("naver", "out", 1_121_600), legQuote("naver", "in", 1_123_500)],
+    );
+    const { d, saved } = deps({ sources: [naver] });
+    await runCheck(d);
+    expect(saved[0].runs[0].perSource.naver).toBe(2_200_000);
+  });
+
+  it("조회가 실패한 소스는 여전히 실패로 남지, 가격으로 나타나지 않는다", async () => {
+    const { d, saved } = deps({
+      sources: [brokenSource("trip"), fakeSource("naver", [quote("naver", 2_338_900)])],
+    });
+    await runCheck(d);
+    expect(saved[0].runs[0].failures).toEqual(["trip"]);
+    expect(saved[0].runs[0].perSource.trip).toBeNull();
+  });
+});

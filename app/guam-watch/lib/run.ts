@@ -133,7 +133,10 @@ export async function runCheck(deps: RunDeps): Promise<void> {
   const run: RunRecord = {
     at,
     best,
-    perSource: cheapestBySource(matched),
+    // 왕복·편도 Quote[] 를 합친 전체에서 소스별 최저가를 뽑는다. matched 만 보면
+    // 편도 조합이 더 싼 소스도 (더 비싼) 왕복 가격으로 표에 찍혀서, 헤드라인이
+    // 말하는 가격과 표의 같은 소스 가격이 서로 달라지는 모순이 생긴다.
+    perSource: cheapestBySource([...matched, ...onewayQuotes]),
     failures,
     attempted: deps.sources.length,
   };
