@@ -1,8 +1,8 @@
 import { EARLIEST_DEPART_MIN, HISTORY_PATH, LATEST_ARRIVE_MIN, QUERY } from "./lib/config";
-import { readHistory } from "./lib/history";
-import { perPersonLabel } from "./lib/people";
-import { headlineState, structureLine, summarize } from "./lib/summary";
-import type { SourceName } from "./lib/types";
+import { readHistory, type RunRecord } from "./lib/history";
+import { perPersonAverage } from "./lib/people";
+import { observedLowest, summarize, type DaySummary } from "./lib/summary";
+import type { Quote, SourceName } from "./lib/types";
 import styles from "./guam-watch.module.css";
 
 export const dynamic = "force-dynamic";
@@ -11,134 +11,406 @@ const SOURCE_LABEL: Record<SourceName, string> = {
   naver: "네이버",
   skyscanner: "스카이스캐너",
   trip: "트립닷컴",
-  google: "구글",
+  google: "구글 항공권",
 };
 
-function won(n: number): string {
-  return `₩${n.toLocaleString("ko-KR")}`;
+const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+
+/** 07:00 / 22:00 같은 조건 문구용 */
+const minuteLabel = (m: number) =>
+  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/** "2027-02-23" → "2027.02.23" */
+const dotted = (d: string) => d.replace(/-/g, ".");
+
+/** "2027-02-23" → "02.28" 처럼 연도를 뺀 짧은 표기 */
+const shortDate = (d: string) => d.slice(5).replace("-", ".");
+
+/** 두 날짜 사이의 박·일 수 */
+function nights(from: string, to: string): { nights: number; days: number } {
+  const ms = Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`);
+  const n = Math.round(ms / 86_400_000);
+  return { nights: n, days: n + 1 };
 }
 
-/** 자정부터의 분을 "HH:MM" 으로 */
-function hm(min: number): string {
-  const h = String(Math.floor(min / 60)).padStart(2, "0");
-  const m = String(min % 60).padStart(2, "0");
-  return `${h}:${m}`;
+/** 차트 Y축용 — 2247800 → "224.8만" */
+const manLabel = (n: number) => `${(n / 10_000).toFixed(1)}만`;
+
+// ── 아이콘 (인라인 SVG — 외부 의존성 없이 또렷하게) ──────────────
+
+const Plane = ({ className }: { className?: string }) => (
+  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+    <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" />
+  </svg>
+);
+
+const Takeoff = ({ className }: { className?: string }) => (
+  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+    <path d="M2.5 19h19v2h-19zM22.07 9.64c-.21-.8-1.03-1.27-1.83-1.06L14.92 10l-6.9-6.43-1.93.51 4.14 7.17-4.97 1.33-1.97-1.54-1.45.39 1.82 3.16.5.87 1.05-.28 5.3-1.42 4.35-1.16 5.32-1.43c.81-.22 1.28-1.04 1.07-1.83z" />
+  </svg>
+);
+
+const Landing = ({ className }: { className?: string }) => (
+  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+    <path d="M2.5 19h19v2h-19zM22.07 14.64c.21-.8-.26-1.62-1.07-1.83l-5.32-1.43-2.76-9.17L10.99 2v8.28l-4.97-1.33-.93-2.32-1.45-.39v5.17l1.05.28 5.3 1.42 4.35 1.17 5.32 1.42c.8.21 1.62-.26 1.83-1.06z" />
+  </svg>
+);
+
+const Clock = ({ className }: { className?: string }) => (
+  <svg className={className} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" strokeLinecap="round" />
+  </svg>
+);
+
+const CheckIcon = ({ className }: { className?: string }) => (
+  <svg className={className} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+    <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const XIcon = ({ className }: { className?: string }) => (
+  <svg className={className} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+    <path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" />
+  </svg>
+);
+
+const DashIcon = ({ className }: { className?: string }) => (
+  <svg className={className} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+    <path d="M5 12h14" strokeLinecap="round" />
+  </svg>
+);
+
+// ── 추이 그래프 ──────────────────────────────────────────────
+
+/**
+ * 날짜별 최저가 추이. 계열이 하나뿐이라 범례가 필요 없고, 표(아래 날짜별 표)가
+ * 그래프를 못 읽는 경우의 대체 뷰 역할을 한다.
+ */
+function TrendChart({ days }: { days: DaySummary[] }) {
+  const points = days.filter((d): d is DaySummary & { lowest: number } => d.lowest !== null);
+  if (points.length === 0) return null;
+
+  const W = 640;
+  const H = 200;
+  const padL = 56;
+  const padR = 16;
+  const padT = 16;
+  const padB = 28;
+
+  const values = points.map((p) => p.lowest);
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  // 값이 하나거나 전부 같으면 선이 평평해지므로 위아래로 여유를 준다
+  const span = rawMax - rawMin || Math.max(rawMax * 0.01, 10_000);
+  const min = rawMin - span * 0.25;
+  const max = rawMax + span * 0.25;
+
+  const x = (i: number) =>
+    points.length === 1
+      ? (padL + W - padR) / 2
+      : padL + (i * (W - padL - padR)) / (points.length - 1);
+  const y = (v: number) => padT + ((max - v) / (max - min)) * (H - padT - padB);
+
+  const line = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(p.lowest)}`).join(" ");
+  const area = `${line} L${x(points.length - 1)},${H - padB} L${x(0)},${H - padB} Z`;
+
+  // 가로 눈금 4줄
+  const ticks = [0, 1, 2, 3].map((k) => min + ((max - min) * k) / 3);
+  const lowestValue = Math.min(...values);
+
+  return (
+    <div className={styles.chartWrap}>
+      <svg
+        className={styles.chart}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`날짜별 최저가 추이. ${points
+          .map((p) => `${shortDate(p.date)} ${won(p.lowest)}`)
+          .join(", ")}`}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line className={styles.chartGrid} x1={padL} y1={y(t)} x2={W - padR} y2={y(t)} />
+            <text className={styles.chartLabel} x={padL - 8} y={y(t) + 3} textAnchor="end">
+              {manLabel(t)}
+            </text>
+          </g>
+        ))}
+
+        {points.length > 1 && <path className={styles.chartArea} d={area} />}
+        <path className={styles.chartLine} d={line} />
+
+        {points.map((p, i) => (
+          <g key={p.date}>
+            <circle
+              className={p.lowest === lowestValue ? styles.chartDotBest : styles.chartDot}
+              cx={x(i)}
+              cy={y(p.lowest)}
+              r="5"
+            >
+              <title>{`${shortDate(p.date)} · ${won(p.lowest)}`}</title>
+            </circle>
+            <text className={styles.chartLabel} x={x(i)} y={H - 8} textAnchor="middle">
+              {shortDate(p.date)}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
 }
 
-/** KST ISO "YYYY-MM-DDTHH:MM:ss+09:00" 에서 "YYYY-MM-DD HH:MM" 만 뽑는다 */
-function stamp(at: string): string {
-  return at.slice(0, 16).replace("T", " ");
+// ── 사이트별 비교 ────────────────────────────────────────────
+
+function SourceBars({ latest, cheapest }: { latest: RunRecord; cheapest: number | null }) {
+  const names = Object.keys(SOURCE_LABEL) as SourceName[];
+  const prices = names
+    .map((n) => latest.perSource[n])
+    .filter((v): v is number => typeof v === "number");
+  const maxPrice = prices.length ? Math.max(...prices) : 0;
+
+  return (
+    <ul className={styles.bars}>
+      {names.map((name) => {
+        const price = latest.perSource[name];
+        const failed = latest.failures.includes(name);
+        const isBest = typeof price === "number" && price === cheapest;
+        const diff = typeof price === "number" && cheapest !== null ? price - cheapest : null;
+
+        return (
+          <li key={name} className={styles.barRow}>
+            <div className={styles.barHead}>
+              <span className={styles.barName}>{SOURCE_LABEL[name]}</span>
+              {typeof price === "number" ? (
+                <span className={styles.barPrice}>{won(price)}</span>
+              ) : failed ? (
+                <span className={styles.barFail}>
+                  <XIcon className={styles.iconFail} />
+                  조회 실패
+                </span>
+              ) : (
+                <span className={styles.barNone}>
+                  <DashIcon className={styles.iconNone} />
+                  조건 충족 없음
+                </span>
+              )}
+            </div>
+
+            {typeof price === "number" && (
+              <>
+                <div className={styles.barTrack}>
+                  <div
+                    className={isBest ? styles.barFillBest : styles.barFill}
+                    style={{ width: `${maxPrice ? (price / maxPrice) * 100 : 0}%` }}
+                  />
+                </div>
+                <div className={styles.barFoot}>
+                  <span className={styles.barPer}>
+                    {isBest && (
+                      <span className={styles.bestTag}>
+                        <CheckIcon className={styles.bestTagIcon} />
+                        최저가
+                      </span>
+                    )}
+                    1인 평균 {won(perPersonAverage(price))}
+                  </span>
+                  {diff !== null && diff > 0 && (
+                    <span className={styles.barDiff}>+{won(diff)}</span>
+                  )}
+                </div>
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
+
+// ── 페이지 ──────────────────────────────────────────────────
 
 export default function GuamWatchPage() {
   const history = readHistory(HISTORY_PATH);
   const days = summarize(history);
-  const headline = headlineState(history);
-  const latest = history.runs.at(-1);
+  const latest = history.runs.at(-1) ?? null;
+  const current: Quote | null = latest?.best ?? null;
+  // 화면의 "역대 최저가"는 실제로 관측한 최저가다. history.lowest 는 알림 메일이
+  // 나가야 확정되므로, 메일이 늦으면 화면이 사실과 달라진다.
+  const best = observedLowest(history);
+
+  const stay = nights(QUERY.departDate, QUERY.returnDate);
+  const diff = current && best ? current.totalPrice - best.quote.totalPrice : null;
+  const diffPct =
+    diff !== null && best ? (Math.abs(diff) / best.quote.totalPrice) * 100 : null;
 
   return (
     <main className={styles.page}>
-      <h1>괌 항공권 감시</h1>
-      <p className={styles.query}>
-        {QUERY.from}–{QUERY.to} 왕복 {QUERY.nonstopOnly ? "직항" : "경유 포함"} ·{" "}
-        {QUERY.departDate} ~ {QUERY.returnDate} · 성인 {QUERY.adults} 소아 {QUERY.children}
-        <br />
-        양쪽 편 {hm(EARLIEST_DEPART_MIN)} 이후 출발 / {hm(LATEST_ARRIVE_MIN)} 이전 도착 (모두 한국
-        시간 — 괌 현지 시각은 1시간 늦습니다)
+      <header className={styles.header}>
+        <h1 className={styles.wordmark}>
+          <Plane className={styles.wordmarkIcon} />
+          괌 항공권 가격 추적
+        </h1>
+        <span className={styles.tag}>
+          {QUERY.nonstopOnly ? "직항" : "경유 포함"} 왕복
+        </span>
+      </header>
+
+      <p className={styles.route}>
+        인천 {QUERY.from} <span className={styles.routeArrow}>↔</span> 괌 {QUERY.to}
+      </p>
+      <p className={styles.routeMeta}>
+        {dotted(QUERY.departDate)} ~ {shortDate(QUERY.returnDate)} · {stay.nights}박 {stay.days}일 ·
+        성인 {QUERY.adults}명, 소아 {QUERY.children}명
       </p>
 
-      <section>
-        <h2>역대 최저가</h2>
-        {headline.kind === "none" ? (
-          <p>아직 조건에 맞는 편을 찾지 못했습니다.</p>
-        ) : (
-          <p className={styles.lowest}>
-            {won(headline.sighting.quote.totalPrice)}
-            <span className={styles.structureTag}> · {structureLine(headline.sighting.quote)}</span>
-            <span className={styles.structureTag}> · {perPersonLabel(headline.sighting.quote.totalPrice)}</span>
-            <br />
-            <span className={styles.when}>
-              {stamp(headline.sighting.at)} · {SOURCE_LABEL[headline.sighting.quote.source]}
-            </span>
-            {headline.kind === "unconfirmed" && (
-              <>
-                <br />
-                <span className={styles.unconfirmed}>
-                  아직 확정되지 않았습니다 — 알림 메일이 나가야 역대 최저가로 확정됩니다. 다음 조회에서 메일이 보내지면 이 값이 그대로 확정됩니다.
-                </span>
-              </>
-            )}
+      <p className={styles.condition}>
+        <Clock className={styles.conditionIcon} />
+        {minuteLabel(EARLIEST_DEPART_MIN)} 이후 출발 · {minuteLabel(LATEST_ARRIVE_MIN)} 이전 도착
+        (한국 시간)
+      </p>
+
+      {/* 현재 vs 역대 */}
+      <section className={styles.compare}>
+        <div className={styles.compareCell}>
+          <p className={styles.compareLabel}>
+            현재 최저가{current ? ` · ${SOURCE_LABEL[current.source]}` : ""}
           </p>
-        )}
+          {current ? (
+            <>
+              <p className={styles.compareAmount}>{won(current.totalPrice)}</p>
+              <p className={styles.comparePer}>
+                1인 평균 {won(perPersonAverage(current.totalPrice))}
+              </p>
+              {diff !== null && diffPct !== null && diff !== 0 && (
+                <p className={diff > 0 ? styles.deltaUp : styles.deltaDown}>
+                  {diff > 0 ? "↑" : "↓"} {won(Math.abs(diff))} ({diffPct.toFixed(2)}%)
+                </p>
+              )}
+            </>
+          ) : (
+            <p className={styles.compareNone}>조건에 맞는 편이 없습니다</p>
+          )}
+        </div>
+
+        <div className={styles.compareCell}>
+          <p className={styles.compareLabel}>
+            역대 최저가{best ? ` · ${shortDate(best.at.slice(0, 10))}` : ""}
+          </p>
+          {best ? (
+            <>
+              <p className={`${styles.compareAmount} ${styles.compareBest}`}>
+                {won(best.quote.totalPrice)}
+              </p>
+              <p className={styles.comparePer}>
+                1인 평균 {won(perPersonAverage(best.quote.totalPrice))}
+              </p>
+            </>
+          ) : (
+            <p className={styles.compareNone}>아직 없습니다</p>
+          )}
+        </div>
       </section>
 
-      <section>
-        <h2>날짜별 최저가</h2>
-        {days.length === 0 ? (
-          <p>기록이 없습니다.</p>
-        ) : (
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>날짜</th>
-                <th>최저가</th>
-                <th>조회</th>
-              </tr>
-            </thead>
-            <tbody>
-              {days.map((d) => (
-                <tr key={d.date}>
-                  <td>{d.date}</td>
-                  <td>
-                    {d.lowest === null ? (
-                      "조건 충족 없음"
-                    ) : (
-                      <>
-                        {won(d.lowest)}
-                        {d.lowestStructure === "oneways" && (
-                          <span className={styles.structureTag}> (편도 2장)</span>
-                        )}
-                        <span className={styles.structureTag}> · {perPersonLabel(d.lowest)}</span>
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    {d.runCount}회{d.emptyRuns > 0 ? ` (0건 ${d.emptyRuns}회)` : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      {latest && (
-        <section>
-          <h2>마지막 조회 — {stamp(latest.at)}</h2>
-          <p className={styles.note}>사이트별 최저가 (왕복·편도 중 더 싼 쪽)</p>
-          <ul className={styles.sources}>
-            {(Object.keys(SOURCE_LABEL) as SourceName[]).map((name) => {
-              const failed = latest.failures.includes(name);
-              const price = latest.perSource[name];
-              return (
-                <li key={name}>
-                  {SOURCE_LABEL[name]}:{" "}
-                  {failed ? (
-                    <span className={styles.failed}>조회 실패</span>
-                  ) : price == null ? (
-                    <span className={styles.noMatch}>조건에 맞는 편 없음</span>
-                  ) : (
-                    <>
-                      {won(price)}
-                      <span className={styles.structureTag}> · {perPersonLabel(price)}</span>
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+      {/* 구성 */}
+      {current && (
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle}>
+            현재 최저가 항공권 구성 ·{" "}
+            {current.structure === "oneways" ? "편도 조합" : "왕복 1장"}
+          </h2>
+          {current.structure === "oneways" && current.legPrices ? (
+            <ul className={styles.legs}>
+              <li className={styles.leg}>
+                <Takeoff className={styles.legIcon} />
+                <span className={styles.legLabel}>가는 편</span>
+                <span className={styles.legAmount}>{won(current.legPrices.out)}</span>
+              </li>
+              <li className={styles.leg}>
+                <Landing className={styles.legIcon} />
+                <span className={styles.legLabel}>오는 편</span>
+                <span className={styles.legAmount}>{won(current.legPrices.in)}</span>
+              </li>
+            </ul>
+          ) : (
+            <p className={styles.legNote}>
+              왕복 항공권 1장으로 구매합니다. 편도 2장으로 나눠 사는 쪽이 더 비쌉니다.
+            </p>
+          )}
+          {current.structure === "oneways" && (
+            <p className={styles.legNote}>
+              편도 2장을 <strong>따로</strong> 구매해야 이 가격입니다. 왕복 1장으로 사면 더 비쌉니다.
+            </p>
+          )}
         </section>
       )}
+
+      {/* 사이트별 */}
+      {latest && (
+        <section className={styles.card}>
+          <div className={styles.cardHead}>
+            <h2 className={styles.cardTitle}>사이트별 가격 비교</h2>
+            <span className={styles.cardNote}>
+              {latest.at.slice(5, 16).replace("T", " ")} 기준 · 왕복·편도 중 싼 쪽
+            </span>
+          </div>
+          <SourceBars latest={latest} cheapest={current?.totalPrice ?? null} />
+        </section>
+      )}
+
+      {/* 추이 */}
+      <section className={styles.card}>
+        <h2 className={styles.cardTitle}>날짜별 최저가 추이</h2>
+        {days.some((d) => d.lowest !== null) ? (
+          <>
+            <TrendChart days={days} />
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>날짜</th>
+                    <th className={styles.numCell}>최저가</th>
+                    <th className={styles.numCell}>1인 평균</th>
+                    <th>구성</th>
+                    <th className={styles.numCell}>조회</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {days.map((d) => (
+                    <tr key={d.date}>
+                      <td>{shortDate(d.date)}</td>
+                      <td className={styles.numCell}>
+                        {d.lowest === null ? <span className={styles.barNone}>—</span> : won(d.lowest)}
+                      </td>
+                      <td className={`${styles.numCell} ${styles.subCell}`}>
+                        {d.lowest === null ? "—" : won(perPersonAverage(d.lowest))}
+                      </td>
+                      <td className={styles.subCell}>
+                        {d.lowestStructure === "oneways"
+                          ? "편도 2장"
+                          : d.lowestStructure === "roundtrip"
+                            ? "왕복 1장"
+                            : "—"}
+                      </td>
+                      <td className={`${styles.numCell} ${styles.subCell}`}>
+                        {d.runCount}회{d.emptyRuns > 0 ? ` (0건 ${d.emptyRuns})` : ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <p className={styles.compareNone}>아직 조건에 맞는 편을 찾지 못했습니다.</p>
+        )}
+      </section>
+
+      <p className={styles.footNote}>
+        시각은 모두 한국 시간입니다 — 항공권 사이트가 보여주는 괌 현지 시각보다 1시간 이릅니다.
+        금액은 {QUERY.adults + QUERY.children}명 합계이며, 사이트가 크게 띄우는 1인당 성인 운임보다
+        높게 보입니다. 매일 09:30 에 자동으로 조회하고, 역대 최저가가 갱신될 때만 메일을 보냅니다.
+      </p>
     </main>
   );
 }

@@ -1,68 +1,474 @@
+/*
+ * 괌 항공권 가격 추적 화면.
+ *
+ * 색은 dataviz 팔레트에서 가져왔다 — 추이 선 #2a78d6/#3987e5, 최저가 녹색
+ * #0ca30c, 조회 실패·상승 적색 #d03b3b. 경고용 노랑(#fab219)은 라이트 표면
+ * 대비가 1.79 라 쓰지 않는다.
+ * 상태는 색만으로 뜻을 나르지 않는다 — "조회 실패", "최저가" 처럼 글자와
+ * 아이콘이 항상 함께 간다. 색맹이어도 읽힌다.
+ */
+
 .page {
-  max-width: 720px;
+  --surface: #ffffff;
+  --sunken: #f7f7f5;
+  --line: #e6e5e1;
+  --ink: #16161a;
+  --ink2: #555450;
+  --ink3: #8b8a84;
+  --accent: #2a78d6;
+  --good: #0ca30c;
+  --good-soft: #e7f6e7;
+  --good-ink: #0a7a0a;
+  --danger: #d03b3b;
+  --bar: #c9c8c3;
+
+  max-width: 760px;
   margin: 0 auto;
-  padding: 2rem 1rem;
-  font-family: system-ui, sans-serif;
-  line-height: 1.6;
+  padding: 1.75rem 1.125rem 3.5rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-family:
+    ui-sans-serif, system-ui, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
-.query {
-  color: #666;
-  font-size: 0.9rem;
+@media (prefers-color-scheme: dark) {
+  .page {
+    --surface: #1a1a19;
+    --sunken: #242422;
+    --line: #383835;
+    --ink: #f4f4f1;
+    --ink2: #c3c2b7;
+    --ink3: #8d8c84;
+    --accent: #3987e5;
+    --good: #35c035;
+    --good-soft: #153215;
+    --good-ink: #5cd65c;
+    --danger: #e86a6a;
+    --bar: #4a4a46;
+  }
 }
 
-.lowest {
-  font-size: 1.8rem;
+/* ── 머리말 ─────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.875rem;
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 0.95rem;
   font-weight: 700;
-  margin: 0.2rem 0;
 }
 
-.structureTag {
-  font-size: 1rem;
+.wordmarkIcon {
+  color: var(--ink2);
+  flex: none;
+}
+
+.tag {
+  flex: none;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 0.7rem;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.route {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.routeArrow {
+  color: var(--ink3);
   font-weight: 400;
-  color: #444;
+  margin: 0 0.1rem;
 }
 
-.when {
-  font-size: 0.9rem;
-  font-weight: 400;
-  color: #666;
+.routeMeta {
+  margin: 0.2rem 0 0.7rem;
+  font-size: 0.8rem;
+  color: var(--ink2);
 }
 
-.unconfirmed {
-  display: inline-block;
-  margin-top: 0.3rem;
+.condition {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 1.4rem;
+  padding: 0.3rem 0.65rem;
+  background: var(--sunken);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: var(--ink2);
+}
+
+.conditionIcon {
+  color: var(--ink3);
+  flex: none;
+}
+
+/* ── 현재 vs 역대 ───────────────────────────────────── */
+
+.compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 420px) {
+  .compare {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+}
+
+.compareLabel {
+  margin: 0 0 0.25rem;
+  font-size: 0.74rem;
+  color: var(--ink3);
+}
+
+.compareAmount {
+  margin: 0;
+  font-size: clamp(1.5rem, 6.5vw, 1.9rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.compareBest {
+  color: var(--good-ink);
+}
+
+.comparePer {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink2);
+}
+
+.compareNone {
+  margin: 0;
   font-size: 0.85rem;
-  font-weight: 400;
-  color: #a06000;
+  color: var(--ink3);
 }
 
-.note {
-  font-size: 0.85rem;
-  color: #888;
-  margin: 0.2rem 0 0.6rem;
+.deltaUp {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.deltaDown {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--good-ink);
+}
+
+/* ── 카드 ───────────────────────────────────────────── */
+
+.card {
+  margin-bottom: 1.5rem;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.cardTitle {
+  margin: 0 0 0.7rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.cardHead .cardTitle {
+  margin-bottom: 0.7rem;
+}
+
+.cardNote {
+  font-size: 0.72rem;
+  color: var(--ink3);
+}
+
+/* ── 항공권 구성 ────────────────────────────────────── */
+
+.legs {
+  margin: 0;
+  padding: 0.25rem 0.9rem;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.leg {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.6rem 0;
+  font-size: 0.88rem;
+}
+
+.leg + .leg {
+  border-top: 1px solid var(--line);
+}
+
+.legIcon {
+  color: var(--ink3);
+  flex: none;
+}
+
+.legLabel {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink2);
+}
+
+.legAmount {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.legNote {
+  margin: 0.6rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink2);
+  line-height: 1.55;
+}
+
+/* ── 사이트별 막대 ──────────────────────────────────── */
+
+.bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barRow + .barRow {
+  margin-top: 1rem;
+}
+
+.barHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.barName {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.barPrice {
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.barFail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+.barNone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--ink3);
+  white-space: nowrap;
+}
+
+.barTrack {
+  height: 7px;
+  margin: 0.4rem 0 0.3rem;
+  background: var(--sunken);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  background: var(--bar);
+  border-radius: 999px;
+}
+
+.barFillBest {
+  height: 100%;
+  background: var(--good);
+  border-radius: 999px;
+}
+
+.barFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--ink2);
+}
+
+.barPer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.barDiff {
+  color: var(--ink3);
+  white-space: nowrap;
+}
+
+.bestTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.05rem 0.35rem;
+  background: var(--good-soft);
+  color: var(--good-ink);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bestTagIcon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+.iconFail {
+  flex: none;
+}
+
+.iconNone {
+  flex: none;
+}
+
+/* ── 추이 그래프 ────────────────────────────────────── */
+
+.chartWrap {
+  width: 100%;
+  margin-bottom: 0.75rem;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chartGrid {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.chartArea {
+  fill: var(--accent);
+  opacity: 0.07;
+}
+
+.chartLine {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chartDot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2.5;
+}
+
+.chartDotBest {
+  fill: var(--good);
+  stroke: var(--surface);
+  stroke-width: 2.5;
+}
+
+.chartLabel {
+  fill: var(--ink3);
+  font-size: 11px;
+}
+
+/* ── 표 ─────────────────────────────────────────────── */
+
+.tableWrap {
+  overflow-x: auto;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
+  font-size: 0.82rem;
 }
 
 .table th,
 .table td {
-  padding: 0.5rem;
-  border-bottom: 1px solid #eee;
+  padding: 0.5rem 0.45rem;
+  border-bottom: 1px solid var(--line);
   text-align: left;
+  white-space: nowrap;
 }
 
-.sources {
-  padding-left: 1.2rem;
+.table th {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink3);
 }
 
-.failed {
-  color: #b00020;
+.table tbody tr:last-child td {
+  border-bottom: none;
 }
 
-.noMatch {
-  color: #999;
+.numCell {
+  text-align: right;
+}
+
+.subCell {
+  color: var(--ink3);
+  font-size: 0.76rem;
+}
+
+/* ── 꼬리말 ─────────────────────────────────────────── */
+
+.footNote {
+  margin: 1.75rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.74rem;
+  color: var(--ink3);
+  line-height: 1.7;
 }
