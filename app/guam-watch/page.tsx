@@ -163,68 +163,81 @@ function TrendChart({ days }: { days: DaySummary[] }) {
 
 // ── 사이트별 비교 ────────────────────────────────────────────
 
-function SourceBars({ latest, cheapest }: { latest: RunRecord; cheapest: number | null }) {
+function SourceTable({ latest, cheapest }: { latest: RunRecord; cheapest: number | null }) {
   const names = Object.keys(SOURCE_LABEL) as SourceName[];
-  const prices = names
-    .map((n) => latest.perSource[n])
-    .filter((v): v is number => typeof v === "number");
-  const maxPrice = prices.length ? Math.max(...prices) : 0;
 
   return (
-    <ul className={styles.bars}>
-      {names.map((name) => {
-        const price = latest.perSource[name];
-        const failed = latest.failures.includes(name);
-        const isBest = typeof price === "number" && price === cheapest;
-        const diff = typeof price === "number" && cheapest !== null ? price - cheapest : null;
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th>사이트</th>
+            <th className={styles.numCell}>{QUERY.adults + QUERY.children}인 총액</th>
+            <th className={styles.numCell}>1인 평균</th>
+            <th className={styles.numCell}>최저가 대비</th>
+          </tr>
+        </thead>
+        <tbody>
+          {names.map((name) => {
+            const price = latest.perSource[name];
+            const failed = latest.failures.includes(name);
+            const isBest = typeof price === "number" && price === cheapest;
+            const diff = typeof price === "number" && cheapest !== null ? price - cheapest : null;
 
-        return (
-          <li key={name} className={styles.barRow}>
-            <div className={styles.barHead}>
-              <span className={styles.barName}>{SOURCE_LABEL[name]}</span>
-              {typeof price === "number" ? (
-                <span className={styles.barPrice}>{won(price)}</span>
-              ) : failed ? (
-                <span className={styles.barFail}>
-                  <XIcon className={styles.iconFail} />
-                  조회 실패
-                </span>
-              ) : (
-                <span className={styles.barNone}>
-                  <DashIcon className={styles.iconNone} />
-                  조건 충족 없음
-                </span>
-              )}
-            </div>
-
-            {typeof price === "number" && (
-              <>
-                <div className={styles.barTrack}>
-                  <div
-                    className={isBest ? styles.barFillBest : styles.barFill}
-                    style={{ width: `${maxPrice ? (price / maxPrice) * 100 : 0}%` }}
-                  />
-                </div>
-                <div className={styles.barFoot}>
-                  <span className={styles.barPer}>
-                    {isBest && (
-                      <span className={styles.bestTag}>
-                        <CheckIcon className={styles.bestTagIcon} />
-                        최저가
-                      </span>
-                    )}
-                    1인 평균 {won(perPersonAverage(price))}
-                  </span>
-                  {diff !== null && diff > 0 && (
-                    <span className={styles.barDiff}>+{won(diff)}</span>
+            return (
+              <tr key={name}>
+                <td>
+                  <span className={styles.srcName}>{SOURCE_LABEL[name]}</span>
+                  {isBest && (
+                    <span className={styles.bestTag}>
+                      <CheckIcon className={styles.bestTagIcon} />
+                      최저가
+                    </span>
                   )}
-                </div>
-              </>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+                </td>
+                {typeof price === "number" ? (
+                  <>
+                    <td className={styles.numCell}>{won(price)}</td>
+                    <td className={`${styles.numCell} ${styles.subCell}`}>
+                      {won(perPersonAverage(price))}
+                    </td>
+                    <td className={styles.numCell}>
+                      {diff === null || diff === 0 ? (
+                        <span className={styles.dash}>-</span>
+                      ) : (
+                        <span className={styles.diffUp}>+{won(diff)}</span>
+                      )}
+                    </td>
+                  </>
+                ) : (
+                  <>
+                    <td className={`${styles.numCell} ${failed ? styles.failText : styles.dash}`}>
+                      {failed ? "조회 실패" : "조건 충족 없음"}
+                    </td>
+                    <td className={`${styles.numCell} ${styles.dash}`}>-</td>
+                    <td className={`${styles.numCell} ${styles.dash}`}>-</td>
+                  </>
+                )}
+              </tr>
+            );
+          })}
+
+          {/*
+           * 대한항공은 소스 목록에 없다. 왜 없는지 표에 한 줄이라도 두지 않으면
+           * "왜 빠졌지?" 라는 질문이 계속 돌아온다. 자동 조회가 막힌 것이지
+           * 빠뜨린 것이 아니다.
+           */}
+          <tr>
+            <td>
+              <span className={styles.srcName}>대한항공</span>
+            </td>
+            <td className={`${styles.numCell} ${styles.dash}`}>자동 조회 불가</td>
+            <td className={`${styles.numCell} ${styles.dash}`}>-</td>
+            <td className={`${styles.numCell} ${styles.dash}`}>-</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -348,35 +361,24 @@ export default function GuamWatchPage() {
       {/* 사이트별 */}
       {latest && (
         <section className={styles.card}>
-          <div className={styles.cardHead}>
-            <h2 className={styles.cardTitle}>사이트별 가격 비교</h2>
-            <span className={styles.cardNote}>
-              {latest.at.slice(5, 16).replace("T", " ")} 기준 · 왕복·편도 중 싼 쪽
-            </span>
-          </div>
-          <SourceBars latest={latest} cheapest={current?.totalPrice ?? null} />
-
-          {/*
-           * 대한항공은 소스 목록에 없다. 왜 없는지 화면에 적지 않으면 "왜 빠졌지?"
-           * 라는 질문이 계속 돌아온다. 자동 조회가 막힌 것이지 빠뜨린 것이 아니다.
-           */}
-          <div className={styles.excluded}>
-            <div className={styles.barHead}>
-              <span className={styles.barName}>대한항공</span>
-              <span className={styles.barNone}>
-                <DashIcon className={styles.iconNone} />
-                자동 조회 불가
-              </span>
-            </div>
-            <p className={styles.excludedNote}>
-              요금 조회 API 가 자동 접속에는 가짜 &ldquo;매진&rdquo; 응답만 돌려줍니다. 사람이 직접
-              열면 정상이니, 직판 특가가 궁금하면{" "}
-              <a className={styles.excludedLink} href="https://www.koreanair.com/" target="_blank" rel="noreferrer">
-                koreanair.com
-              </a>
-              에서 가끔 확인해 보세요.
-            </p>
-          </div>
+          <h2 className={styles.cardTitle}>사이트별 가격 비교</h2>
+          <SourceTable latest={latest} cheapest={current?.totalPrice ?? null} />
+          <p className={styles.tableFoot}>
+            마지막 조회 · {latest.at.slice(5, 16).replace("T", " ")} · 왕복·편도 중 싼 쪽
+          </p>
+          <p className={styles.excludedNote}>
+            대한항공은 요금 조회 API 가 자동 접속에 가짜 &ldquo;매진&rdquo; 응답만 돌려줍니다. 사람이
+            직접 열면 정상이니, 직판 특가가 궁금하면{" "}
+            <a
+              className={styles.excludedLink}
+              href="https://www.koreanair.com/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              koreanair.com
+            </a>
+            에서 가끔 확인해 보세요.
+          </p>
         </section>
       )}
 
