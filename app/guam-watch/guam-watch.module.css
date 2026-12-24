@@ -1,0 +1,60 @@
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+  font-family: system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+.query {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.lowest {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 0.2rem 0;
+}
+
+.structureTag {
+  font-size: 1rem;
+  font-weight: 400;
+  color: #444;
+}
+
+.when {
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: #666;
+}
+
+.note {
+  font-size: 0.85rem;
+  color: #888;
+  margin: 0.2rem 0 0.6rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0.5rem;
+  border-bottom: 1px solid #eee;
+  text-align: left;
+}
+
+.sources {
+  padding-left: 1.2rem;
+}
+
+.failed {
+  color: #b00020;
+}
+
+.noMatch {
+  color: #999;
+}
