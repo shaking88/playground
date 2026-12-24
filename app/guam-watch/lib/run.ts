@@ -14,8 +14,13 @@ export interface RunDeps {
   log: (msg: string) => void;
 }
 
-/** 지금 시각을 KST ISO 로. 머신 시간대와 무관하게 늘 +09:00 으로 찍는다 */
-function nowKst(now: Date): string {
+/**
+ * 지금 시각을 KST ISO 로. 머신 시간대와 무관하게 늘 +09:00 으로 찍는다.
+ * export 한 이유(Task 18 Fix 5): data/guam-check.log 가 toISOString()(UTC) 을 써서
+ * history.json 과 9시간 어긋나 있었다. 같은 KST 포매터를 scripts/guam-check.ts 가
+ * 재사용하도록 여기서 내보낸다 — 포매터를 두 번 짜면 언젠가 둘이 어긋난다.
+ */
+export function nowKst(now: Date): string {
   const k = new Date(now.getTime() + 9 * 3_600_000);
   const p = (n: number) => String(n).padStart(2, "0");
   return (
@@ -47,22 +52,25 @@ export async function collect(sources: Source[], q: SearchQuery): Promise<Source
 /**
  * fetchLegQuotes 를 구현한 소스만 한 방향을 조회한다. 구현하지 않은 소스는 조용히
  * 건너뛴다 (선택 구현이라서다 — Task 16 이전까지는 아무 소스도 구현하지 않는다).
- * 편도 조회 실패는 왕복 결과로 진행해야 하므로 예외를 삼킨다 — collect 와 달리
- * failures 목록에 올리지 않는다. 편도는 왕복에 "추가로" 더 싼 길이 있는지 보는
- * 보너스 경로이지, 핵심 조회가 아니다.
+ * 편도 조회 실패는 왕복 결과로 진행해야 하므로 예외를 삼켜 왕복 쪽 failures 목록엔
+ * 올리지 않는다 — 편도는 왕복에 "추가로" 더 싼 길이 있는지 보는 보너스 경로이지,
+ * 핵심 조회가 아니다. 다만 실패 자체를 완전히 숨기면(Task 18 이전) "편도를 조회했는데
+ * 왕복이 이겼다"와 "편도 조회가 터져서 못 봤다"를 구분할 수 없다 — onFailure 로
+ * 호출자에게 알린다.
  */
 async function collectLegs(
   sources: Source[],
   q: SearchQuery,
   direction: "out" | "in",
+  onFailure: (source: SourceName, reason: string) => void,
 ): Promise<LegQuote[]> {
   const out: LegQuote[] = [];
   for (const source of sources) {
     if (!source.fetchLegQuotes) continue;
     try {
       out.push(...(await source.fetchLegQuotes(q, direction)));
-    } catch {
-      // 무시하고 다음 소스로. 왕복 결과는 이것과 무관하게 진행된다
+    } catch (e) {
+      onFailure(source.name, e instanceof Error ? e.message : String(e));
     }
   }
   return out;
@@ -115,9 +123,20 @@ export async function runCheck(deps: RunDeps): Promise<void> {
 
   // 편도 2장 비교. 왕복 조회와 완전히 별개 경로다 — 편도 조회가 없거나 실패해도
   // 위의 matched/roundtripBest 는 전혀 영향받지 않는다
-  const outLegs = filterLegQuotes(await collectLegs(deps.sources, QUERY, "out"));
-  const inLegs = filterLegQuotes(await collectLegs(deps.sources, QUERY, "in"));
+  const onewayFailures = new Set<SourceName>();
+  const onFailure = (direction: "out" | "in") => (source: SourceName, reason: string) => {
+    onewayFailures.add(source);
+    const label = direction === "out" ? "가는 편" : "오는 편";
+    deps.log(`${source} 편도(${label}) 조회 실패 — ${reason}`);
+  };
+  const outLegs = filterLegQuotes(await collectLegs(deps.sources, QUERY, "out", onFailure("out")));
+  const inLegs = filterLegQuotes(await collectLegs(deps.sources, QUERY, "in", onFailure("in")));
   const onewayQuotes = composeOneways(outLegs, inLegs);
+  const onewayCheck: RunRecord["onewayCheck"] = {
+    attempted: deps.sources.some((s) => s.fetchLegQuotes !== undefined),
+    candidates: onewayQuotes.length,
+    failures: [...onewayFailures],
+  };
 
   // 왕복과 편도 조합을 한 묶음으로 보고 최저가를 고른다 — 어느 구조든 싼 쪽이 이긴다
   const best = cheapest([...matched, ...onewayQuotes]);
@@ -128,7 +147,16 @@ export async function runCheck(deps: RunDeps): Promise<void> {
 
   const history = deps.readHistory();
   const prev = history.lowest?.quote.totalPrice ?? null;
-  const beats = best !== null && isNewLowest(history, best.totalPrice);
+  const isNewLow = best !== null && isNewLowest(history, best.totalPrice);
+  // 이번 run 이 신기록을 내지 못했어도, 아직 알리지 못한 더 싼 값이 남아 있으면
+  // 그 값을 계속 재시도해야 한다 — "성공했다고 가정"한 롤백이 지키려던 목적이다.
+  // (Task 18 Fix 1: 단, 관측값 자체는 이제 롤백하지 않는다)
+  const pendingLowest = history.lowest !== null && !history.lowest.notified;
+  const beats = isNewLow || pendingLowest;
+  // 실제로 알릴 대상. 이번 run 이 신기록이면 이번 값, 아니면 아직 못 알린 예전
+  // 관측값(history.lowest) 그대로다 — 이번 run 의 (신기록이 아닌) best 로 바꿔치기하면
+  // "신기록이 아닌데 신기록처럼" 알리는, 이 Fix 가 고치려던 결함이 재발한다.
+  const notifyQuote = isNewLow ? best : (history.lowest?.quote ?? null);
 
   const run: RunRecord = {
     at,
@@ -139,13 +167,13 @@ export async function runCheck(deps: RunDeps): Promise<void> {
     perSource: cheapestBySource([...matched, ...onewayQuotes]),
     failures,
     attempted: deps.sources.length,
+    onewayCheck,
   };
-  // recordRun 은 lowest 를 이번 값으로 올려버린 "성공했다고 가정한" 기록이다.
-  // 메일이 실제로 도착해야만 이 값을 쓴다 — 메일이 실패했는데 lowest 를 올려버리면
-  // 다음 실행이 "이미 역대 최저가" 로 보고 영영 다시 알리지 않는다.
+  // recordRun 은 관측값을 기준으로 lowest 를 전진시킨다 — notified 는 "성공했다고
+  // 가정"하고 true 로 낙관적으로 채운다. 메일이 실제로 실패하면 아래에서 notified 만
+  // false 로 고친다 — 관측값(quote) 자체는 메일 성공 여부와 무관하게 유지한다
+  // (Task 18 Fix 1: 이전엔 lowest 전체를 롤백해서 더 싼 관측값을 영영 잃어버렸다).
   let next = recordRun(history, run);
-  // 메일이 실패하면 이걸로 되돌린다: 이번 run 은 기록에 남기되 lowest 는 이전 값 그대로 둔다.
-  const heldLowest = history.lowest;
 
   // 메일 실패는 즉시 던지지 않고 기록까지 다 쓴 뒤에 던진다. 그래야 가격·실패 둘 다
   // 기록에 남고, 스케줄러의 LastTaskResult 에도 실패가 보인다.
@@ -174,17 +202,32 @@ export async function runCheck(deps: RunDeps): Promise<void> {
     next = rest;
   }
 
-  if (beats && best !== null) {
+  if (beats && notifyQuote !== null) {
     try {
       await deps.sendMail(
-        buildSubject(best.totalPrice, prev, best.structure),
-        buildBody({ best, prev, roundtripPrice: roundtripBest?.totalPrice ?? null, perSource: run.perSource, failures, at }),
+        buildSubject(notifyQuote.totalPrice, prev, notifyQuote.structure),
+        buildBody({
+          best: notifyQuote,
+          prev,
+          roundtripPrice: roundtripBest?.totalPrice ?? null,
+          perSource: run.perSource,
+          failures,
+          at,
+        }),
       );
-      deps.log(`메일을 보냈습니다: ${best.totalPrice}`);
+      // 성공했다 — next.lowest 가 이미 notified:true(낙관적 기본값)가 아니면(=이전
+      // run 에서 실패해 false 로 남아있던 재시도였다면) 여기서 true 로 올려준다.
+      if (next.lowest !== null && !next.lowest.notified) {
+        next = { ...next, lowest: { ...next.lowest, notified: true } };
+      }
+      deps.log(`메일을 보냈습니다: ${notifyQuote.totalPrice}`);
     } catch (e) {
-      // 가격 메일이 실패했다. lowest 를 heldLowest 로 되돌려 이번 신기록을 "아직 못 알림"
-      // 상태로 남긴다 — 다음 실행이 같은 값을 다시 신기록으로 보고 재시도하게 된다.
-      next = { ...next, lowest: heldLowest };
+      // 가격 메일이 실패했다. lowest 의 관측값(quote)은 그대로 두고 notified 만
+      // false 로 남긴다 — 다음 실행이 같은 값을 다시 "아직 못 알림"으로 보고 재시도한다.
+      // (이전엔 lowest 전체를 롤백해서 이 관측값 자체를 잃어버렸다 — Task 18 Fix 1)
+      if (next.lowest !== null) {
+        next = { ...next, lowest: { ...next.lowest, notified: false } };
+      }
       deps.log(`최저가 메일 발송 실패 — 기록은 남기고 다음에 다시 시도합니다: ${msg(e)}`);
       mailError = e;
     }

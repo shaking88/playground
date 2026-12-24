@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { QUERY } from "../../app/guam-watch/lib/config";
 import { filterLegQuotes, filterQuotes } from "../../app/guam-watch/lib/filter";
-import { parseNaver, parseNaverLegs } from "../../app/guam-watch/lib/sources/naver";
+import { parseNaver, parseNaverLegs, parseSseEvents } from "../../app/guam-watch/lib/sources/naver";
 
 const raw: unknown = JSON.parse(
   readFileSync(join(__dirname, "fixtures/naver.json"), "utf8"),
@@ -181,5 +181,55 @@ describe("parseNaverLegs", () => {
 
     const onewaySum = outCheapest.totalPrice + inCheapest.totalPrice;
     expect(onewaySum).toBeLessThan(roundtripBest.totalPrice);
+  });
+});
+
+// Task 18 Fix 3: SSE 는 "isNonstop:true" 응답이라도 중간에 빈 "data:" 하트비트
+// 줄이 섞여 온다(실측, 장수명 SSE 의 표준 관행). 하트비트에 JSON.parse 를 그대로
+// 걸면 JSON.parse("") 가 던져서, 그 줄 하나 때문에 응답 전체(완료 이벤트 포함)가
+// 사라져 조회 실패로 처리된다 — 가장 싸고 유일하게 편도를 주는 네이버가 이 결함으로
+// 죽는다.
+describe("parseSseEvents", () => {
+  it("하트비트(빈 data: 줄)를 건너뛴다", () => {
+    const body = ["data:", `data: ${JSON.stringify({ status: { isCompleted: true }, a: 1 })}`].join(
+      "\n",
+    );
+    const events = parseSseEvents(body);
+    expect(events).toEqual([{ status: { isCompleted: true }, a: 1 }]);
+  });
+
+  it("실제 이벤트 사이에 하트비트가 여러 번 섞여도 나머지 이벤트는 그대로 읽는다", () => {
+    const body = [
+      `data: ${JSON.stringify({ n: 1 })}`,
+      "data:",
+      "data: ",
+      `data: ${JSON.stringify({ n: 2 })}`,
+      "data:",
+    ].join("\n");
+    expect(parseSseEvents(body)).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+
+  it("깨진 JSON 이벤트 하나가 있어도 나머지 이벤트는 살아남는다", () => {
+    const body = [
+      `data: ${JSON.stringify({ n: 1 })}`,
+      "data: { 이건 깨진 JSON",
+      `data: ${JSON.stringify({ n: 2 })}`,
+    ].join("\n");
+    expect(parseSseEvents(body)).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+});
+
+// Task 18 Fix 4: pickCompletedEvent 는 완료 이벤트가 없으면 "마지막 이벤트" 를
+// 대신 돌려준다 — 그 이벤트는 완료되지 않은 초기 이벤트라서 itineraries/fareMappings
+// 가 아예 없을 수 있다(실측). 그런 이벤트를 parseNaver/parseNaverLegs 에 그대로
+// 넘기면 "Cannot read properties of undefined (reading 'map')" 라는 생 TypeError 가
+// 운영자가 메일로 읽는 실패 사유가 돼 버린다 — 한국어 메시지가 아니라.
+describe("itineraries/fareMappings 가 없는 이벤트 (완료 전 이벤트 폴백)", () => {
+  it("parseNaver 는 던지지 않고 빈 배열을 돌려준다", () => {
+    expect(parseNaver({ status: { isCompleted: false } }, QUERY)).toEqual([]);
+  });
+
+  it("parseNaverLegs 도 던지지 않고 빈 배열을 돌려준다", () => {
+    expect(parseNaverLegs({ status: { isCompleted: false } }, QUERY, "out")).toEqual([]);
   });
 });

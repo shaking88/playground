@@ -239,7 +239,13 @@ describe("runCheck — 조회가 깨졌을 때", () => {
 });
 
 describe("runCheck — 가격 메일 발송 실패", () => {
-  it("메일이 실패해도 기록은 남기되 lowest 는 갱신하지 않는다", async () => {
+  // Task 18 Fix 1: 이전엔 메일이 실패하면 lowest 자체를 이전 값으로 롤백했다 —
+  // "신기록 관측"과 "신기록 통보"를 구분하지 못해서, 실제로 더 싼 값을 봤다는
+  // 사실 자체가 사라졌다(실 데이터에서 벌어진 일). 이제는 관측값(quote)은
+  // 메일 성공 여부와 무관하게 그대로 두고, notified 만 false 로 남겨 다음 실행이
+  // 재시도하게 한다. 아래 두 테스트는 그 변경 때문에 단언이 바뀌었다 —
+  // "lowest 는 그대로다/null 로 남는다" → "lowest 는 관측값으로 전진하되 notified: false".
+  it("메일이 실패해도 lowest 는 관측값으로 전진한다 — notified 만 false 로 남는다", async () => {
     const prior = recordRun(emptyHistory(), {
       at: "2026-12-22T21:30:00+09:00",
       best: quote("naver", 2_410_000),
@@ -258,11 +264,13 @@ describe("runCheck — 가격 메일 발송 실패", () => {
     expect(saved).toHaveLength(1);
     expect(saved[0].runs).toHaveLength(2);
     expect(saved[0].runs[1].best?.totalPrice).toBe(2_338_900);
-    // 하지만 메일이 안 갔으므로 역대 최저가는 그대로다 — 다음 실행이 다시 "신기록"으로 재시도한다
-    expect(saved[0].lowest?.quote.totalPrice).toBe(2_410_000);
+    // 관측된 진짜 최저가(2,338,900)로 전진한다 — 더 비싼 값(2,410,000)에 머무르지 않는다
+    expect(saved[0].lowest?.quote.totalPrice).toBe(2_338_900);
+    // 다만 메일이 안 갔으므로 아직 "통보되지 않음" 으로 남는다
+    expect(saved[0].lowest?.notified).toBe(false);
   });
 
-  it("첫 실행에서 메일이 실패해도 lowest 는 null 로 남는다", async () => {
+  it("첫 실행에서 메일이 실패해도 관측값은 남는다 — notified 만 false", async () => {
     const { d, saved } = deps({
       sendMail: async () => {
         throw new Error("EAUTH");
@@ -271,7 +279,40 @@ describe("runCheck — 가격 메일 발송 실패", () => {
     await expect(runCheck(d)).rejects.toThrow("EAUTH");
     expect(saved).toHaveLength(1);
     expect(saved[0].runs).toHaveLength(1);
-    expect(saved[0].lowest).toBeNull();
+    expect(saved[0].lowest?.quote.totalPrice).toBe(2_338_900);
+    expect(saved[0].lowest?.notified).toBe(false);
+  });
+
+  it("메일 실패로 notified:false 가 된 뒤, 다음 실행에서 더 싸지 않아도 재시도한다", async () => {
+    // 15:28:01 에 2,245,100 을 봤는데 메일이 실패했다고 가정한 상태를 직접 구성한다.
+    const pendingLowest = quote("naver", 2_245_100);
+    const historyWithPending: History = {
+      ...recordRun(emptyHistory(), {
+        at: "2026-12-23T15:28:01+09:00",
+        best: pendingLowest,
+        perSource: {},
+        failures: [],
+        attempted: 1,
+      }),
+      lowest: { at: "2026-12-23T15:28:01+09:00", quote: pendingLowest, notified: false },
+    };
+
+    // 다음 실행(익일)은 2,247,800 을 본다 — 미통보 최저가(2,245,100)보다 비싸다
+    const { d, sent, saved } = deps({
+      readHistory: () => historyWithPending,
+      sources: [fakeSource("naver", [quote("naver", 2_247_800)])],
+    });
+    await runCheck(d);
+
+    // isNewLowest 만 봤다면 2,247,800 은 신기록이 아니라서 안 보냈을 것이다 —
+    // 그러나 미통보 최저가가 남아 있으므로 그 값(2,245,100)을 재시도해서 보낸다
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toContain("2,245,100");
+    // 이번 run 이 관측한 2,247,800 을 신기록인 양 알리면 Fix 1 이 고치려던 바로 그 결함이다
+    expect(sent[0].subject).not.toContain("2,247,800");
+    // 메일이 성공했으니 이제 notified 가 true 로 바뀐다 — 값 자체(2,245,100)는 그대로다
+    expect(saved[0].lowest?.quote.totalPrice).toBe(2_245_100);
+    expect(saved[0].lowest?.notified).toBe(true);
   });
 });
 
@@ -336,6 +377,44 @@ describe("runCheck — 편도 2장 비교", () => {
     const best = saved[0].runs[0].best;
     expect(best?.totalPrice).toBe(1_121_600 + 1_123_500);
     expect(best?.legPrices).toEqual({ out: 1_121_600, in: 1_123_500 });
+  });
+});
+
+describe("runCheck — 편도 조회 결과 관측 가능성 (Task 18 Fix 2)", () => {
+  // collectLegs 가 편도 조회 실패를 조용히 삼켜서, 왕복 결과만 보고는 "편도를
+  // 조회했는데 왕복이 이겼다"와 "편도 조회가 터져서 못 봤다"를 구분할 수 없었다.
+  // onewayCheck 필드와 실패 로그로 그 둘을 구분 가능하게 만든다.
+
+  it("fetchLegQuotes 를 구현한 소스가 없으면 attempted:false 다", async () => {
+    const { d, saved } = deps({ sources: [fakeSource("naver", [quote("naver", 2_338_900)])] });
+    await runCheck(d);
+    expect(saved[0].runs[0].onewayCheck?.attempted).toBe(false);
+    expect(saved[0].runs[0].onewayCheck?.candidates).toBe(0);
+    expect(saved[0].runs[0].onewayCheck?.failures).toEqual([]);
+  });
+
+  it("편도 조회가 성공해 후보가 생기면 attempted:true, candidates 가 그 수다", async () => {
+    const source = fakeSourceWithLegs(
+      "naver",
+      [quote("naver", 2_200_000)],
+      [legQuote("naver", "out", 1_121_600), legQuote("naver", "in", 1_123_500)],
+    );
+    const { d, saved } = deps({ sources: [source] });
+    await runCheck(d);
+    expect(saved[0].runs[0].onewayCheck?.attempted).toBe(true);
+    expect(saved[0].runs[0].onewayCheck?.candidates).toBe(1);
+    expect(saved[0].runs[0].onewayCheck?.failures).toEqual([]);
+  });
+
+  it("편도 조회가 실패하면 failures 에 소스 이름이 남고 로그 한 줄이 남는다", async () => {
+    const source = brokenLegSource("naver", [quote("naver", 2_293_700)]);
+    const { d, saved, logs } = deps({ sources: [source] });
+    await runCheck(d);
+    expect(saved[0].runs[0].onewayCheck?.attempted).toBe(true);
+    expect(saved[0].runs[0].onewayCheck?.candidates).toBe(0);
+    expect(saved[0].runs[0].onewayCheck?.failures).toEqual(["naver"]);
+    // 로그에 소스 이름과 사유가 남아야 data/guam-check.log 로 전달된다
+    expect(logs.some((l) => l.includes("naver") && l.includes("편도 조회 캡차"))).toBe(true);
   });
 });
 

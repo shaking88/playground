@@ -1,9 +1,10 @@
 // 작업 스케줄러가 부르는 진입점. 실제 의존성을 모아 runCheck 에 넘기기만 한다.
 import { appendFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { HISTORY_PATH } from "../app/guam-watch/lib/config";
 import { readHistory, writeHistory } from "../app/guam-watch/lib/history";
 import { sendMail } from "../app/guam-watch/lib/mail";
-import { runCheck } from "../app/guam-watch/lib/run";
+import { nowKst, runCheck } from "../app/guam-watch/lib/run";
 import { allSources } from "../app/guam-watch/lib/sources";
 
 /**
@@ -33,9 +34,19 @@ function describeError(e: unknown): string {
   return e instanceof Error ? (e.stack ?? e.message) : String(e);
 }
 
+/**
+ * 로그 한 줄의 모양. history.json·메일이 전부 KST(+09:00) 인데 여기만
+ * toISOString()(UTC, "...Z") 을 쓰면, 장애가 났을 때 로그와 history.json 을
+ * 맞춰 보려고 사람이 9시간을 암산해야 한다 — run.ts 의 nowKst 를 그대로 재사용해
+ * 포매터를 두 번 짜지 않는다(Task 18 Fix 5).
+ */
+export function formatLogLine(msg: string, now: Date): string {
+  return `${nowKst(now)} ${msg}`;
+}
+
 function appendLog(msg: string): void {
   try {
-    appendFileSync(LOG_PATH, `${new Date().toISOString()} ${msg}\n`, "utf8");
+    appendFileSync(LOG_PATH, `${formatLogLine(msg, new Date())}\n`, "utf8");
   } catch {
     // 로그 파일 쓰기가 실패해도(디스크 꽉 참 등) 조회 자체를 막으면 안 된다
   }
@@ -67,7 +78,13 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((e) => {
-  logError(`실행이 처리되지 않은 에러로 끝났습니다: ${describeError(e)}`);
-  process.exit(1);
-});
+// 이 파일이 스크립트로 직접 실행될 때만 main() 을 돌린다. 이 가드가 없으면
+// 테스트 파일이 formatLogLine 하나를 쓰려고 import 만 해도 실제 조회·메일 발송이
+// 시작돼 버린다(테스트 중 process.exit 까지 호출될 수 있다).
+const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
+if (isMain) {
+  main().catch((e) => {
+    logError(`실행이 처리되지 않은 에러로 끝났습니다: ${describeError(e)}`);
+    process.exit(1);
+  });
+}

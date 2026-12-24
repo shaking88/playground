@@ -59,8 +59,14 @@ interface NaverResponse {
     /** 코드 → 표시 이름. 여기 없는 코드는 코드 그대로 쓴다 */
     airlinesCodeMap?: Record<string, string>;
   };
-  itineraries: NaverItinerary[];
-  fareMappings: NaverFareMapping[];
+  /**
+   * optional — pickCompletedEvent 가 완료 이벤트를 못 찾으면 완료 전 초기 이벤트를
+   * 대신 돌려주는데(실측), 그 이벤트엔 이 필드들이 아예 없을 수 있다. 소비하는
+   * 쪽에서 ?? [] 로 기본값을 준다(Task 18 Fix 4) — 여기서 필수로 두면 "없을 수
+   * 있다"는 사실 자체를 타입이 숨기게 된다.
+   */
+  itineraries?: NaverItinerary[];
+  fareMappings?: NaverFareMapping[];
 }
 
 function toIsoDate(yyyymmdd: string): string {
@@ -158,11 +164,11 @@ function resolveLeg(
 export function parseNaver(raw: unknown, q: SearchQuery): Quote[] {
   const data = raw as NaverResponse;
   const airlineMap = data.status?.airlinesCodeMap ?? {};
-  const itineraryById = new Map(data.itineraries.map((it) => [it.itineraryId, it] as const));
+  const itineraryById = new Map((data.itineraries ?? []).map((it) => [it.itineraryId, it] as const));
   const deepLink = buildDeepLink(q);
 
   const quotes: Quote[] = [];
-  for (const mapping of data.fareMappings) {
+  for (const mapping of data.fareMappings ?? []) {
     // 왕복만 "가는편id-오는편id" 로 조인돼 있다. 구간 구분자는 "-" 가 아니라 "+" 라서
     // 이 분리는 안전하다(실측, naver-api-findings.md).
     const [outId, inId] = mapping.itineraryIds.split("-");
@@ -198,11 +204,11 @@ export function parseNaverLegs(
 ): LegQuote[] {
   const data = raw as NaverResponse;
   const airlineMap = data.status?.airlinesCodeMap ?? {};
-  const itineraryById = new Map(data.itineraries.map((it) => [it.itineraryId, it] as const));
+  const itineraryById = new Map((data.itineraries ?? []).map((it) => [it.itineraryId, it] as const));
   const deepLink = buildOneWayDeepLink(q, direction);
 
   const legs: LegQuote[] = [];
-  for (const mapping of data.fareMappings) {
+  for (const mapping of data.fareMappings ?? []) {
     const leg = resolveLeg(itineraryById, mapping.itineraryIds, q, airlineMap);
     if (!leg) continue;
 
@@ -219,13 +225,28 @@ export function parseNaverLegs(
 /**
  * 본문을 줄 단위로 쪼개 "data:" 로 시작하는 줄만 JSON 으로 파싱한다.
  * 파트너 20곳이 응답하는 대로 누적 이벤트가 쌓이기 때문에 줄이 여러 개일 수 있다(실측).
+ *
+ * 장수명 SSE 의 표준 관행대로, 내용 없는 "data:" 하트비트 줄이 실제 이벤트 사이에
+ * 섞여 온다(실측 — isNonstop:true 응답에서도 나온다). JSON.parse("") 는 던지므로
+ * 빈 줄은 건너뛴다. 또한 이벤트 하나가 깨져 있어도(payload 자체가 깨진 JSON)
+ * try/catch 로 그 줄만 버리고 나머지는 살린다 — 응답 하나가 줄 하나 때문에
+ * 통째로 사라지면, 가장 싸고 유일하게 편도를 주는 네이버가 하트비트 한 줄에 죽는다
+ * (Task 18 Fix 3).
  */
-function parseSseEvents(body: string): unknown[] {
-  return body
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => JSON.parse(line.slice("data:".length).trim()));
+export function parseSseEvents(body: string): unknown[] {
+  const events: unknown[] = [];
+  for (const rawLine of body.split("\n")) {
+    const line = rawLine.trim();
+    if (!line.startsWith("data:")) continue;
+    const payload = line.slice("data:".length).trim();
+    if (payload === "") continue; // 하트비트 — 내용 없음
+    try {
+      events.push(JSON.parse(payload));
+    } catch {
+      // 이 이벤트 하나만 버리고 계속한다 — 응답 전체를 버리지 않는다
+    }
+  }
+  return events;
 }
 
 function isCompletedEvent(event: unknown): boolean {

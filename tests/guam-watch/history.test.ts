@@ -152,6 +152,41 @@ describe("readHistory", () => {
     expect(h.lowest?.quote.structure).toBe("roundtrip");
   });
 
+  it("notified 필드 없는 옛 lowest 기록을 읽으면 true 로 채운다", () => {
+    // Task 18 이전엔 메일 실패시 lowest 자체를 롤백했으므로, 디스크에 남은 lowest 는
+    // 항상 "실제로 메일이 간" 값이었다. 기본값을 false 로 두면 배포 직후 첫 실행마다
+    // 이미 알린 값을 다시 메일로 보내는 중복 알림(스퓨리어스 알림)이 생긴다.
+    // true 가 과거 기록과 맞고 안전한 기본값이다.
+    const legacy = {
+      runs: [],
+      lowest: {
+        at: "2026-12-23T12:28:37+09:00",
+        quote: {
+          source: "naver",
+          structure: "roundtrip",
+          totalPrice: 2_316_900,
+          outbound: {
+            carrier: "대한항공",
+            departAt: "2027-02-23T09:50:00+09:00",
+            arriveAt: "2027-02-23T14:05:00+09:00",
+            stops: 0,
+          },
+          inbound: {
+            carrier: "대한항공",
+            departAt: "2027-02-28T15:50:00+09:00",
+            arriveAt: "2027-02-28T20:40:00+09:00",
+            stops: 0,
+          },
+        },
+        // notified 필드가 아예 없다 — Task 18 이전 기록
+      },
+      consecutiveTotalFailures: 0,
+    };
+    writeFileSync(path, JSON.stringify(legacy), "utf8");
+    const h = readHistory(path);
+    expect(h.lowest?.notified).toBe(true);
+  });
+
   it("파일 대신 디렉터리가 있으면 에러를 던진다", () => {
     // 경로에 디렉터리를 만들면 readFileSync 가 EISDIR/EPERM 를 낸다.
     // 이는 파일이 없는 것도, 내용이 깨진 것도 아니므로 복구 불가 — 에러를 던져야 한다
@@ -256,5 +291,27 @@ describe("recordRun", () => {
       run("2026-12-23T09:30:00+09:00", null, [], 0),
     );
     expect(h.consecutiveTotalFailures).toBe(0);
+  });
+
+  // Task 18 Fix 1: lowest 가 "관측된 값"과 "알림을 보낸 값"을 구분하지 못해서,
+  // 메일이 실패해 롤백되면 더 싼 값을 영영 잃어버리는 결함이 있었다.
+  // recordRun 은 메일 전송 여부를 모르는 채 호출되므로(run.ts 참고), 새 lowest 를
+  // "성공했다고 가정"하고 notified: true 로 낙관적으로 채운다 — 실제 메일 결과는
+  // run.ts 가 이후에 보정한다.
+  describe("notified 플래그", () => {
+    it("새 lowest 를 세울 때 notified 를 낙관적으로 true 로 채운다", () => {
+      const h = recordRun(emptyHistory(), run("2026-12-23T21:30:00+09:00", quote(2_338_900)));
+      expect(h.lowest?.notified).toBe(true);
+    });
+
+    it("lowest 가 갱신되지 않으면 기존 notified 값을 그대로 보존한다 (false 인 채로도)", () => {
+      let h: History = recordRun(emptyHistory(), run("2026-12-23T09:30:00+09:00", quote(2_300_000)));
+      // 메일이 실패했다고 가정하고 notified 를 false 로 되돌려 둔다 (run.ts 가 하는 일)
+      h = { ...h, lowest: { ...h.lowest!, notified: false } };
+      // 더 비싼 값이 와도 lowest 자체가 안 바뀌므로 notified 도 그대로 false 여야 한다
+      h = recordRun(h, run("2026-12-23T21:30:00+09:00", quote(2_400_000)));
+      expect(h.lowest?.quote.totalPrice).toBe(2_300_000);
+      expect(h.lowest?.notified).toBe(false);
+    });
   });
 });
