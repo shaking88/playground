@@ -64,8 +64,20 @@ export function observedLowest(h: History): LowestSighting | null {
 /**
  * 역대 최저가 헤드라인이 보여줄 세 가지 상태.
  * - "none": 조건에 맞는 편을 한 번도 찾지 못했다
- * - "confirmed": history.lowest 가 있다 — 알림 메일이 나간, 공식 역대 최저가
- * - "unconfirmed": 찾기는 했지만(observedLowest) 메일이 아직 안 나가 확정 전이다
+ * - "confirmed": 알림 메일이 실제로 나간, 공식 역대 최저가
+ * - "unconfirmed": 찾기는 했지만 메일이 아직 안 나가 확정 전이다
+ *
+ * Task 18(e58c445)로 history 모델이 바뀌어 판정 기준도 바뀌었다 — recordRun 은
+ * 이제 더 싼 값을 찾으면 메일 성공 여부와 무관하게 h.lowest 를 즉시 채우고,
+ * run.ts 가 실제 메일 결과에 따라 notified 만 true/false 로 보정한다(quote 는
+ * 그대로 둔다. history.ts 참고). 즉 예전처럼 "h.lowest 가 있다/없다"로
+ * confirmed 를 가르면, 메일이 계속 실패해도 h.lowest 는 항상 채워져 있으므로
+ * 영원히 confirmed 로 오판한다 — 바로 이 페이지가 실제로 겪었던 리그레션이다.
+ * 새 모델에서 맞는 판정은 h.lowest.notified 뿐이다.
+ *
+ * sighting 은 observedLowest 로 구한다(h.lowest 를 직접 써도 같은 값이지만,
+ * runs 를 직접 스캔한 값을 보여주는 쪽이 h.lowest 스냅샷이 어떤 이유로든
+ * 실제 관측과 어긋나는 경우에도 화면이 거짓말하지 않게 한다).
  */
 export type HeadlineState =
   | { kind: "none" }
@@ -73,10 +85,11 @@ export type HeadlineState =
   | { kind: "unconfirmed"; sighting: LowestSighting };
 
 export function headlineState(h: History): HeadlineState {
-  if (h.lowest) return { kind: "confirmed", sighting: h.lowest };
-  const observed = observedLowest(h);
-  if (observed) return { kind: "unconfirmed", sighting: observed };
-  return { kind: "none" };
+  const sighting = observedLowest(h);
+  if (sighting === null) return { kind: "none" };
+  return h.lowest?.notified
+    ? { kind: "confirmed", sighting }
+    : { kind: "unconfirmed", sighting };
 }
 
 /**

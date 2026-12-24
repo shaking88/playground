@@ -1,7 +1,7 @@
 import { EARLIEST_DEPART_MIN, HISTORY_PATH, LATEST_ARRIVE_MIN, QUERY } from "./lib/config";
 import { readHistory, type RunRecord } from "./lib/history";
 import { perPersonAverage } from "./lib/people";
-import { observedLowest, summarize, type DaySummary } from "./lib/summary";
+import { headlineState, structureLine, summarize, type DaySummary } from "./lib/summary";
 import type { Leg, Quote, SourceName } from "./lib/types";
 import CheckButton from "./CheckButton";
 import styles from "./guam-watch.module.css";
@@ -294,10 +294,22 @@ function SourceTable({ latest, cheapest }: { latest: RunRecord; cheapest: number
             </td>
             <td className={`${styles.numCell} ${styles.dash}`}>
               자동 조회 불가
-              {/* 사유는 길어서 본문에 깔면 표가 지저분해진다. 아이콘에 숨기고 올리면 뜨게 한다 */}
-              <span className={styles.info} tabIndex={0} role="note" aria-label="자동 조회 불가 사유">
+              {/*
+               * 사유는 길어서 본문에 깔면 표가 지저분해진다. 아이콘에 숨기고 올리면 뜨게
+               * 한다. aria-label 은 "짧은 이름"만 맡기고, 실제 설명은 aria-describedby 로
+               * 연결한다 — aria-label 을 wrapper 에 달면 children 으로 계산되는 접근 가능한
+               * 이름 전체를 덮어써서, 설명 span 의 텍스트가 스크린리더에 영영 안 읽히는
+               * 버그가 있었다(리뷰 지적).
+               */}
+              <span
+                className={styles.info}
+                tabIndex={0}
+                role="note"
+                aria-label="자동 조회 불가 사유"
+                aria-describedby="koreanair-unavailable-reason"
+              >
                 <InfoIcon className={styles.infoIcon} />
-                <span className={styles.tooltip}>
+                <span id="koreanair-unavailable-reason" className={styles.tooltip}>
                   요금 조회 API 가 자동 접속에는 가짜 &ldquo;매진&rdquo; 응답만 돌려줍니다. 사람이
                   직접 열면 정상이니, 직판 특가가 궁금하면 koreanair.com 에서 가끔 확인해 보세요.
                 </span>
@@ -319,14 +331,24 @@ export default function GuamWatchPage() {
   const days = summarize(history);
   const latest = history.runs.at(-1) ?? null;
   const current: Quote | null = latest?.best ?? null;
-  // 화면의 "역대 최저가"는 실제로 관측한 최저가다. history.lowest 는 알림 메일이
-  // 나가야 확정되므로, 메일이 늦으면 화면이 사실과 달라진다.
-  const best = observedLowest(history);
+  // 화면의 "역대 최저가"는 실제로 관측한 최저가다(headlineState 가 observedLowest
+  // 로 구한다). history.lowest.notified 가 메일 성공 여부를 따로 말해주므로,
+  // 메일이 늦어도(앱 비밀번호 만료 등) 금액 자체는 화면에서 사실과 다르지
+  // 않다 — 대신 "아직 확정되지 않았다"는 사실을 함께 보여준다.
+  const headline = headlineState(history);
+  const best = headline.kind === "none" ? null : headline.sighting;
+
+  // 전부 실패했으면 "조건에 맞는 편이 없다"가 아니라 "아무것도 확인 못 했다"다
+  // — 조용히 실패를 숨기지 않으려고 둘을 구분한다.
+  const allSourcesFailed =
+    latest !== null && latest.attempted > 0 && latest.failures.length === latest.attempted;
 
   const stay = nights(QUERY.departDate, QUERY.returnDate);
   const diff = current && best ? current.totalPrice - best.quote.totalPrice : null;
   const diffPct =
     diff !== null && best ? (Math.abs(diff) / best.quote.totalPrice) * 100 : null;
+  // 헤더 배지 — 현재 최저가가 편도 2장 조합이면 "왕복"이라고 하면 거짓이다
+  const structureTag = current?.structure === "oneways" ? "편도 2장" : "왕복";
 
   return (
     <main className={styles.page}>
@@ -336,7 +358,7 @@ export default function GuamWatchPage() {
           괌 항공권 가격 추적
         </h1>
         <span className={styles.tag}>
-          {QUERY.nonstopOnly ? "직항" : "경유 포함"} 왕복
+          {QUERY.nonstopOnly ? "직항" : "경유 포함"} {structureTag}
         </span>
       </header>
 
@@ -366,7 +388,7 @@ export default function GuamWatchPage() {
             <>
               <p className={styles.compareAmount}>{won(current.totalPrice)}</p>
               <p className={styles.comparePer}>
-                1인 평균 {won(perPersonAverage(current.totalPrice))}
+                1인 평균 {won(perPersonAverage(current.totalPrice))} · {structureLine(current)}
               </p>
               {diff !== null && diffPct !== null && diff !== 0 && (
                 <p className={diff > 0 ? styles.deltaUp : styles.deltaDown}>
@@ -374,6 +396,10 @@ export default function GuamWatchPage() {
                 </p>
               )}
             </>
+          ) : allSourcesFailed ? (
+            <p className={styles.compareNone}>
+              전부 조회 실패 — 조건에 맞는 편이 있었는지 확인하지 못했습니다
+            </p>
           ) : (
             <p className={styles.compareNone}>조건에 맞는 편이 없습니다</p>
           )}
@@ -389,8 +415,17 @@ export default function GuamWatchPage() {
                 {won(best.quote.totalPrice)}
               </p>
               <p className={styles.comparePer}>
-                1인 평균 {won(perPersonAverage(best.quote.totalPrice))}
+                1인 평균 {won(perPersonAverage(best.quote.totalPrice))} ·{" "}
+                {structureLine(best.quote)}
               </p>
+              {headline.kind === "unconfirmed" && (
+                <p className={styles.compareWarn}>
+                  <InfoIcon className={styles.compareWarnIcon} />
+                  아직 확정되지 않았습니다 — 알림 메일이 나가야 역대 최저가로
+                  확정됩니다. 다음 조회에서 메일 발송이 성공하면 이 값이 그대로
+                  확정됩니다.
+                </p>
+              )}
             </>
           ) : (
             <p className={styles.compareNone}>아직 없습니다</p>

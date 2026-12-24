@@ -138,6 +138,12 @@
   }
 }
 
+/* 그리드가 폭을 나누지만, 셀 자신은 min-width:0 이 없으면 compareAmount 의
+   white-space:nowrap 금액이 좁은 화면에서 그리드 밖으로 넘친다 */
+.compareCell {
+  min-width: 0;
+}
+
 .compareLabel {
   margin: 0 0 0.25rem;
   font-size: 0.74rem;
@@ -183,33 +189,38 @@
   color: var(--good-ink);
 }
 
+/*
+ * 역대 최저가가 아직 알림 메일로 확정되지 않았을 때의 경고. 색만으로 뜻을
+ * 나르지 않도록 아이콘(InfoIcon)과 글자를 항상 같이 쓴다. --danger 를 쓰는
+ * 이유: 메일이 안 나갔다는 사실은 "주의가 필요하다"는 뜻이지 중립적인
+ * 안내가 아니다 — 이미 대비가 검증된 색이라 새 색을 추가하지 않는다.
+ */
+.compareWarn {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--danger);
+}
+
+.compareWarnIcon {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
 /* ── 카드 ───────────────────────────────────────────── */
 
 .card {
   margin-bottom: 1.5rem;
 }
 
-.cardHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-}
-
 .cardTitle {
   margin: 0 0 0.7rem;
   font-size: 0.92rem;
   font-weight: 700;
-}
-
-.cardHead .cardTitle {
-  margin-bottom: 0.7rem;
-}
-
-.cardNote {
-  font-size: 0.72rem;
-  color: var(--ink3);
 }
 
 /* ── 항공권 구성 ────────────────────────────────────── */
@@ -337,6 +348,11 @@
 }
 
 .dash {
+  color: var(--ink3);
+}
+
+/* 날짜별 표에서 그날 조건 충족이 0건이라 금액이 없을 때의 "—" */
+.barNone {
   color: var(--ink3);
 }
 

@@ -139,23 +139,37 @@ describe("headlineState", () => {
     expect(out.kind).toBe("confirmed");
   });
 
-  // run.ts 는 알림 메일이 실제로 나가야만 history.lowest 를 올린다. 메일 발송이
-  // 계속 실패하면(앱 비밀번호 만료 등) 더 싼 값을 찾고도 history.lowest 는
-  // null 로 남는다 — 이때 화면이 "한 번도 못 찾았다"라고 하면 거짓이다.
-  // "찾았지만 아직 확정 전"이라고 구분해서 말해야 한다.
-  it("찾았지만 history.lowest 가 비어 있으면(메일 미발송) unconfirmed", () => {
+  // Task 18(e58c445)로 history 모델이 바뀌었다 — recordRun 은 이제 더 싼 값을
+  // 찾으면 메일 성공 여부와 무관하게 h.lowest 를 즉시(낙관적으로) 채우고,
+  // run.ts 가 실제 메일 결과에 따라 notified 만 true/false 로 보정한다(quote
+  // 자체는 건드리지 않는다). 즉 "h.lowest 가 비어 있다(null)"는 이제 더 싼 값을
+  // 찾고도 메일이 안 나간 상태를 뜻하지 않는다 — 그 상태는 notified:false 로
+  // 나타난다. h.lowest 존재 여부만으로 confirmed 를 판정하면, 메일이 매번
+  // 실패하는 상황에서도 영원히 confirmed 가 나와버린다(진짜 회귀 — 이걸
+  // 잡으려고 이 테스트를 다시 쓴다).
+  it("notified:false 면 h.lowest 가 있어도(새 모델) unconfirmed", () => {
     const found = withRuns([
       "2026-12-23T15:28:01+09:00",
       quote(2_245_100, { structure: "oneways", legPrices: { out: 1_121_600, in: 1_123_500 } }),
     ]);
-    // 메일 발송 실패를 흉내낸다: run 은 기록됐지만 lowest 커밋은 안 됐다.
-    const h: History = { ...found, lowest: null };
+    // 메일 발송 실패를 흉내낸다: run.ts 가 notified 를 false 로 보정한 상태 —
+    // quote 는 그대로 남아 있다(Task 18 Fix 1).
+    const h: History = {
+      ...found,
+      lowest: found.lowest ? { ...found.lowest, notified: false } : null,
+    };
 
     const out = headlineState(h);
     expect(out.kind).toBe("unconfirmed");
     if (out.kind !== "unconfirmed") throw new Error("unreachable");
     expect(out.sighting.quote.totalPrice).toBe(2_245_100);
     expect(out.sighting.quote.structure).toBe("oneways");
+  });
+
+  it("notified:true 인 h.lowest 는 confirmed", () => {
+    const h = withRuns(["2026-12-23T13:00:00+09:00", quote(2_293_700)]);
+    expect(h.lowest?.notified).toBe(true); // recordRun 의 기본 낙관값 확인
+    expect(headlineState(h).kind).toBe("confirmed");
   });
 });
 
