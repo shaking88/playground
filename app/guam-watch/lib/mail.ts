@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { MAIL_TO, QUERY } from "./config";
+import { perPersonLabel } from "./people";
 import type { Quote, SourceName } from "./types";
 
 /** 메일에 쓰는 소스 표시 이름 */
@@ -93,6 +94,10 @@ export function buildBody(a: MailArgs): string {
   // 왕복 결제)를 그대로 유발한다. structure 별로 문구 자체를 다르게 둔다
   const totalLabel = a.best.structure === "oneways" ? "편도 2장 합계" : "왕복 직항 총액";
   lines.push(`성인 2 · 소아 1, ${totalLabel} ${won(a.best.totalPrice)}`);
+  // 1인당 평균가는 총액 줄 "다음" 줄에 둔다 — 총액 줄은 미리보기에서 혼자
+  // 읽혀 바이트 단위로 고정돼 있고(테스트로 보장), 편도 2장일 때는 "★" 경고
+  // 줄보다 먼저 보여야 사이트가 거는 1인당 수치와 바로 비교할 수 있다
+  lines.push(perPersonLabel(a.best.totalPrice));
   if (a.best.structure === "oneways") {
     lines.push(...onewayNoticeLines(a.best, a.roundtripPrice ?? null));
   }
@@ -133,8 +138,10 @@ export function buildBody(a: MailArgs): string {
     const isFailed = a.failures.includes(name);
     if (isFailed) {
       lines.push(`  ${SOURCE_LABEL[name]}: 조회 실패`);
+    } else if (price == null) {
+      lines.push(`  ${SOURCE_LABEL[name]}: 없음`);
     } else {
-      lines.push(`  ${SOURCE_LABEL[name]}: ${price == null ? "없음" : won(price)}`);
+      lines.push(`  ${SOURCE_LABEL[name]}: ${won(price)} (${perPersonLabel(price)})`);
     }
   }
 

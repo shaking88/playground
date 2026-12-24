@@ -166,6 +166,37 @@ describe("buildBody", () => {
     expect(body).toContain("구글 항공권: 조회 실패");
   });
 
+  // 1인당 평균가 — 모든 사이트가 헤드라인으로 거는 "1인당" 수치와 비교할 수
+  // 있게 하되, Quote 는 성인/소아 운임을 쪼개 갖고 있지 않으므로 반드시
+  // "평균"이라고 밝힌다. 총액 줄은 미리보기에서 혼자 읽힐 수 있어 바이트
+  // 단위로 고정돼 있으니, 평균가는 그 바로 다음 줄에 둔다
+  it("총액 줄 바로 다음 줄에 1인당 평균가를 적고 '평균'이라 밝힌다", () => {
+    const body = buildBody({
+      best,
+      prev: null,
+      perSource: { naver: null, skyscanner: 2_338_900, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    const lines = body.split("\n");
+    // 총액 줄 자체는 바이트 하나도 바뀌지 않는다
+    expect(lines[0]).toBe("성인 2 · 소아 1, 왕복 직항 총액 ₩2,338,900");
+    expect(lines[1]).toContain("1인당 평균");
+    expect(lines[1]).toContain("₩779,633");
+  });
+
+  it("사이트별 최저가 표의 각 행에도 1인당 평균가를 덧붙인다", () => {
+    const body = buildBody({
+      best,
+      prev: null,
+      perSource: { naver: 2_350_000, skyscanner: 2_338_900, trip: null, google: 2_400_000 },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    expect(body).toContain("네이버 항공권: ₩2,350,000 (1인당 평균 ₩783,333)");
+    expect(body).toContain("구글 항공권: ₩2,400,000 (1인당 평균 ₩800,000)");
+  });
+
   it("경유가 있는 편은 직항이 아니라 경유 횟수를 적는다", () => {
     const connecting: Quote = {
       source: "skyscanner",
@@ -277,6 +308,23 @@ describe("buildBody — 편도 2장 조합", () => {
     expect(firstLine).toContain("편도");
     expect(firstLine).toContain("2,245,100");
     expect(firstLine).not.toContain("왕복");
+  });
+
+  it("편도 2장 조합도 총액 줄 다음에 1인당 평균가를 적는다", () => {
+    const body = buildBody({
+      best: onewayBest,
+      prev: null,
+      roundtripPrice: 2_293_700,
+      perSource: { naver: null, skyscanner: null, trip: null, google: null },
+      failures: [],
+      at: "2026-12-23T21:30:00+09:00",
+    });
+    const lines = body.split("\n");
+    expect(lines[0]).toContain("2,245,100");
+    expect(lines[0]).not.toContain("평균");
+    expect(lines[1]).toContain("1인당 평균");
+    // 2,245,100 / 3 = 748,366.67 → 반올림 748,367
+    expect(lines[1]).toContain("₩748,367");
   });
 
   it("structure 가 roundtrip 이면 기존 문구 그대로다 (편도 문구가 섞이지 않는다)", () => {

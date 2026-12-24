@@ -1,5 +1,6 @@
 import { EARLIEST_DEPART_MIN, HISTORY_PATH, LATEST_ARRIVE_MIN, QUERY } from "./lib/config";
 import { readHistory } from "./lib/history";
+import { perPersonLabel } from "./lib/people";
 import { headlineState, structureLine, summarize } from "./lib/summary";
 import type { SourceName } from "./lib/types";
 import styles from "./guam-watch.module.css";
@@ -54,6 +55,7 @@ export default function GuamWatchPage() {
           <p className={styles.lowest}>
             {won(headline.sighting.quote.totalPrice)}
             <span className={styles.structureTag}> · {structureLine(headline.sighting.quote)}</span>
+            <span className={styles.structureTag}> · {perPersonLabel(headline.sighting.quote.totalPrice)}</span>
             <br />
             <span className={styles.when}>
               {stamp(headline.sighting.at)} · {SOURCE_LABEL[headline.sighting.quote.source]}
@@ -96,6 +98,7 @@ export default function GuamWatchPage() {
                         {d.lowestStructure === "oneways" && (
                           <span className={styles.structureTag}> (편도 2장)</span>
                         )}
+                        <span className={styles.structureTag}> · {perPersonLabel(d.lowest)}</span>
                       </>
                     )}
                   </td>
@@ -125,7 +128,10 @@ export default function GuamWatchPage() {
                   ) : price == null ? (
                     <span className={styles.noMatch}>조건에 맞는 편 없음</span>
                   ) : (
-                    won(price)
+                    <>
+                      {won(price)}
+                      <span className={styles.structureTag}> · {perPersonLabel(price)}</span>
+                    </>
                   )}
                 </li>
               );
