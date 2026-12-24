@@ -2,7 +2,7 @@ import { EARLIEST_DEPART_MIN, HISTORY_PATH, LATEST_ARRIVE_MIN, QUERY } from "./l
 import { readHistory, type RunRecord } from "./lib/history";
 import { perPersonAverage } from "./lib/people";
 import { observedLowest, summarize, type DaySummary } from "./lib/summary";
-import type { Quote, SourceName } from "./lib/types";
+import type { Leg, Quote, SourceName } from "./lib/types";
 import styles from "./guam-watch.module.css";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +72,14 @@ const CheckIcon = ({ className }: { className?: string }) => (
 const XIcon = ({ className }: { className?: string }) => (
   <svg className={className} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
     <path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" />
+  </svg>
+);
+
+const InfoIcon = ({ className }: { className?: string }) => (
+  <svg className={className} width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5" strokeLinecap="round" />
+    <circle cx="12" cy="7.75" r="1" fill="currentColor" stroke="none" />
   </svg>
 );
 
@@ -161,6 +169,58 @@ function TrendChart({ days }: { days: DaySummary[] }) {
   );
 }
 
+// ── 항공권 구성 한 줄 ───────────────────────────────────────
+
+/** "2027-02-23T09:50:00+09:00" → "09:50" (모두 KST 이므로 문자열만 자른다) */
+const hhmm = (iso: string) => iso.slice(11, 16);
+
+/** 도착이 출발보다 다음날이면 +1 을 붙인다. 지금 조건상 나올 수 없지만 데이터대로 적는다 */
+const dayGap = (from: string, to: string) =>
+  Math.round(
+    (Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) /
+      86_400_000,
+  );
+
+function LegRow({
+  icon,
+  label,
+  from,
+  to,
+  leg,
+  price,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  from: string;
+  to: string;
+  leg: Leg;
+  price: number | null;
+}) {
+  const gap = dayGap(leg.departAt, leg.arriveAt);
+
+  return (
+    <li className={styles.leg}>
+      {icon}
+      <span className={styles.legMain}>
+        <span className={styles.legTop}>
+          <span className={styles.legLabel}>{label}</span>
+          <span className={styles.legCarrier}>{leg.carrier}</span>
+          <span className={styles.legStops}>
+            {leg.stops === 0 ? "직항" : `경유 ${leg.stops}회`}
+          </span>
+        </span>
+        <span className={styles.legTime}>
+          {shortDate(leg.departAt.slice(0, 10))} {hhmm(leg.departAt)} {from}
+          <span className={styles.legArrow}>→</span>
+          {hhmm(leg.arriveAt)} {to}
+          {gap > 0 && <span className={styles.legNextDay}>+{gap}</span>}
+        </span>
+      </span>
+      {price !== null && <span className={styles.legAmount}>{won(price)}</span>}
+    </li>
+  );
+}
+
 // ── 사이트별 비교 ────────────────────────────────────────────
 
 function SourceTable({ latest, cheapest }: { latest: RunRecord; cheapest: number | null }) {
@@ -231,7 +291,17 @@ function SourceTable({ latest, cheapest }: { latest: RunRecord; cheapest: number
             <td>
               <span className={styles.srcName}>대한항공</span>
             </td>
-            <td className={`${styles.numCell} ${styles.dash}`}>자동 조회 불가</td>
+            <td className={`${styles.numCell} ${styles.dash}`}>
+              자동 조회 불가
+              {/* 사유는 길어서 본문에 깔면 표가 지저분해진다. 아이콘에 숨기고 올리면 뜨게 한다 */}
+              <span className={styles.info} tabIndex={0} role="note" aria-label="자동 조회 불가 사유">
+                <InfoIcon className={styles.infoIcon} />
+                <span className={styles.tooltip}>
+                  요금 조회 API 가 자동 접속에는 가짜 &ldquo;매진&rdquo; 응답만 돌려줍니다. 사람이
+                  직접 열면 정상이니, 직판 특가가 궁금하면 koreanair.com 에서 가끔 확인해 보세요.
+                </span>
+              </span>
+            </td>
             <td className={`${styles.numCell} ${styles.dash}`}>-</td>
             <td className={`${styles.numCell} ${styles.dash}`}>-</td>
           </tr>
@@ -332,29 +402,34 @@ export default function GuamWatchPage() {
             현재 최저가 항공권 구성 ·{" "}
             {current.structure === "oneways" ? "편도 조합" : "왕복 1장"}
           </h2>
-          {current.structure === "oneways" && current.legPrices ? (
-            <ul className={styles.legs}>
-              <li className={styles.leg}>
-                <Takeoff className={styles.legIcon} />
-                <span className={styles.legLabel}>가는 편</span>
-                <span className={styles.legAmount}>{won(current.legPrices.out)}</span>
-              </li>
-              <li className={styles.leg}>
-                <Landing className={styles.legIcon} />
-                <span className={styles.legLabel}>오는 편</span>
-                <span className={styles.legAmount}>{won(current.legPrices.in)}</span>
-              </li>
-            </ul>
-          ) : (
-            <p className={styles.legNote}>
-              왕복 항공권 1장으로 구매합니다. 편도 2장으로 나눠 사는 쪽이 더 비쌉니다.
-            </p>
-          )}
-          {current.structure === "oneways" && (
-            <p className={styles.legNote}>
-              편도 2장을 <strong>따로</strong> 구매해야 이 가격입니다. 왕복 1장으로 사면 더 비쌉니다.
-            </p>
-          )}
+          <ul className={styles.legs}>
+            <LegRow
+              icon={<Takeoff className={styles.legIcon} />}
+              label="가는 편"
+              from={QUERY.from}
+              to={QUERY.to}
+              leg={current.outbound}
+              price={current.legPrices?.out ?? null}
+            />
+            <LegRow
+              icon={<Landing className={styles.legIcon} />}
+              label="오는 편"
+              from={QUERY.to}
+              to={QUERY.from}
+              leg={current.inbound}
+              price={current.legPrices?.in ?? null}
+            />
+          </ul>
+          <p className={styles.legNote}>
+            {current.structure === "oneways" ? (
+              <>
+                편도 2장을 <strong>따로</strong> 구매해야 이 가격입니다. 왕복 1장으로 사면 더
+                비쌉니다.
+              </>
+            ) : (
+              <>왕복 항공권 1장으로 구매합니다. 편도 2장으로 나눠 사는 쪽이 더 비쌉니다.</>
+            )}
+          </p>
         </section>
       )}
 
@@ -365,19 +440,6 @@ export default function GuamWatchPage() {
           <SourceTable latest={latest} cheapest={current?.totalPrice ?? null} />
           <p className={styles.tableFoot}>
             마지막 조회 · {latest.at.slice(5, 16).replace("T", " ")} · 왕복·편도 중 싼 쪽
-          </p>
-          <p className={styles.excludedNote}>
-            대한항공은 요금 조회 API 가 자동 접속에 가짜 &ldquo;매진&rdquo; 응답만 돌려줍니다. 사람이
-            직접 열면 정상이니, 직판 특가가 궁금하면{" "}
-            <a
-              className={styles.excludedLink}
-              href="https://www.koreanair.com/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              koreanair.com
-            </a>
-            에서 가끔 확인해 보세요.
           </p>
         </section>
       )}

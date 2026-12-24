@@ -224,9 +224,9 @@
 
 .leg {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.55rem;
-  padding: 0.6rem 0;
+  padding: 0.65rem 0;
   font-size: 0.88rem;
 }
 
@@ -237,17 +237,63 @@
 .legIcon {
   color: var(--ink3);
   flex: none;
+  margin-top: 0.15rem;
+}
+
+.legMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.legTop {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
 .legLabel {
-  flex: 1;
-  min-width: 0;
+  font-weight: 600;
+}
+
+.legCarrier {
   color: var(--ink2);
+}
+
+.legStops {
+  padding: 0.05rem 0.3rem;
+  background: var(--sunken);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.legTime {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--ink2);
+}
+
+.legArrow {
+  margin: 0 0.3rem;
+  color: var(--ink3);
+}
+
+/* 다음날 도착 표시. 지금 조건에서는 나오지 않지만 데이터대로 적는다 */
+.legNextDay {
+  margin-left: 0.2rem;
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 0.7rem;
+  vertical-align: 2px;
 }
 
 .legAmount {
   font-weight: 700;
   white-space: nowrap;
+  align-self: center;
 }
 
 .legNote {
@@ -305,18 +351,70 @@
   color: var(--ink3);
 }
 
-/* 자동 조회가 막힌 사이트 — 왜 없는지 화면에서 바로 읽히게 */
-.excludedNote {
-  margin: 0.5rem 0 0;
-  font-size: 0.73rem;
+/*
+ * 사유 설명 툴팁. 본문에 깔면 표가 지저분해져서 아이콘 뒤에 숨긴다.
+ * hover 뿐 아니라 focus-within 으로도 열리게 해, 키보드와 터치에서도 닿는다
+ * (모바일은 hover 가 없고 탭이 포커스를 준다).
+ */
+.info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.3rem;
   color: var(--ink3);
-  line-height: 1.65;
+  cursor: help;
+  vertical-align: -2px;
 }
 
-.excludedLink {
+.info:hover,
+.info:focus-visible {
   color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  outline: none;
+}
+
+.infoIcon {
+  flex: none;
+}
+
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: -4px;
+  z-index: 5;
+  width: max-content;
+  max-width: min(300px, 70vw);
+  padding: 0.55rem 0.7rem;
+  background: var(--ink);
+  color: var(--surface);
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease,
+    visibility 120ms ease;
+}
+
+/* 말풍선 꼬리 */
+.tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 10px;
+  border: 5px solid transparent;
+  border-top-color: var(--ink);
+}
+
+.info:hover .tooltip,
+.info:focus .tooltip,
+.info:focus-within .tooltip {
+  opacity: 1;
+  visibility: visible;
 }
 
 /* ── 추이 그래프 ────────────────────────────────────── */
