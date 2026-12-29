@@ -50,6 +50,57 @@
   }
 }
 
+/* ── 최저가 배너 ────────────────────────────────────── */
+
+/*
+ * 지금 값이 지금껏 본 것 중 제일 쌀 때만 뜬다. 색만으로 뜻을 나르지 않도록
+ * 체크 아이콘과 "역대 최저가" 라는 글자를 항상 같이 쓴다.
+ */
+.buyBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin-bottom: 1.125rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--good);
+  border-left-width: 4px;
+  border-radius: 10px;
+  background: var(--good-soft);
+}
+
+.buyIcon {
+  flex: none;
+  margin-top: 0.1875rem;
+  color: var(--good-ink);
+}
+
+.buyHead {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--good-ink);
+  letter-spacing: -0.01em;
+}
+
+/* 휴대폭에서 "2,244,200" 과 "원" 이 갈라져 줄바꿈되지 않게 */
+.buyAmount {
+  white-space: nowrap;
+}
+
+.buyPer {
+  margin-left: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.buyMeta {
+  margin: 0.125rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink2);
+}
+
 /* ── 머리말 ─────────────────────────────────────────── */
 
 .header {
@@ -480,6 +531,16 @@
 .chartLabel {
   fill: var(--ink3);
   font-size: 11px;
+}
+
+/*
+ * 최저점 직접 라벨. 점 아래에 붙인다 — 최저가는 그래프 바닥이라 위쪽은 선이
+ * 지나가고, 아래는 날짜 축까지 여백이 남는다.
+ */
+.chartBestLabel {
+  fill: var(--good-ink);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 /* ── 표 ─────────────────────────────────────────────── */

@@ -115,3 +115,46 @@ export function structureLine(quote: Quote): string {
 function won(n: number): string {
   return `₩${n.toLocaleString("ko-KR")}`;
 }
+
+/**
+ * 최상단 "지금 사라" 배너가 쓰는 신호. 최신 조회의 최저가가 지금껏 관측한
+ * 최저가와 같을 때만 null 이 아니다.
+ *
+ * 동률도 신호로 친다 — 어제와 같은 값이어도 "여태까지 중 제일 싸다"는 사실은
+ * 그대로고 사야 할 이유도 같다. 대신 since 로 이 가격에 처음 도달한 시각을
+ * 같이 주어, 화면이 "이번에 새로 세웠다"와 "그때부터 유지 중이다"를 구분해
+ * 말할 수 있게 한다.
+ *
+ * 기준은 observedLowest 다(h.lowest 가 아니다). 메일 발송이 실패해 확정 전인
+ * 동안에도 가격 자체는 실제로 관측한 값이므로, 배너를 숨기면 정작 제일 쌀 때
+ * 아무 말도 안 하게 된다.
+ */
+export interface BuySignal {
+  /** 최신 조회 시각 */
+  at: string;
+  /** 이 가격에 처음 도달한 조회 시각. at 과 같으면 이번 조회가 신기록이다 */
+  since: string;
+  /** 이번 조회가 역대 최저가를 처음 세웠는가 */
+  isNewRecord: boolean;
+  /** 최신 조회의 최저가 견적 */
+  quote: Quote;
+}
+
+export function buySignal(h: History): BuySignal | null {
+  const latest = h.runs.at(-1);
+  if (latest === undefined || latest.best === null) return null;
+  const price = latest.best.totalPrice;
+
+  const floor = observedLowest(h);
+  // observedLowest 는 latest 까지 포함해 훑으므로 여기서 null 일 수 없다.
+  // 타입을 좁히려고 확인한다
+  if (floor === null) return null;
+  if (price > floor.quote.totalPrice) return null;
+
+  // runs 는 시간순으로만 쌓이고(recordRun 이 append 만 한다) 잘리지 않으므로,
+  // 앞에서부터 처음 걸리는 것이 이 가격에 처음 도달한 조회다
+  const first = h.runs.find((r) => r.best !== null && r.best.totalPrice <= price);
+  const since = first?.at ?? latest.at;
+
+  return { at: latest.at, since, isNewRecord: since === latest.at, quote: latest.best };
+}

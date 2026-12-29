@@ -1,7 +1,13 @@
 import { EARLIEST_DEPART_MIN, HISTORY_PATH, LATEST_ARRIVE_MIN, QUERY } from "./lib/config";
 import { readHistory, type RunRecord } from "./lib/history";
 import { perPersonAverage } from "./lib/people";
-import { headlineState, structureLine, summarize, type DaySummary } from "./lib/summary";
+import {
+  buySignal,
+  headlineState,
+  structureLine,
+  summarize,
+  type DaySummary,
+} from "./lib/summary";
 import type { Leg, Quote, SourceName } from "./lib/types";
 import CheckButton from "./CheckButton";
 import styles from "./guam-watch.module.css";
@@ -26,6 +32,14 @@ const dotted = (d: string) => d.replace(/-/g, ".");
 
 /** "2027-02-23" → "02.28" 처럼 연도를 뺀 짧은 표기 */
 const shortDate = (d: string) => d.slice(5).replace("-", ".");
+
+/**
+ * "2026-12-29T09:12:56+09:00" → "12.29 09:12"
+ *
+ * 기록 시각은 전부 +09:00 오프셋을 달고 저장되므로 문자열을 잘라 쓴다. Date 로
+ * 파싱하면 이 화면을 띄운 기계의 시간대에 따라 다른 시각이 찍힌다.
+ */
+const stamp = (iso: string) => `${shortDate(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
 
 /** 두 날짜 사이의 박·일 수 */
 function nights(from: string, to: string): { nights: number; days: number } {
@@ -127,6 +141,9 @@ function TrendChart({ days }: { days: DaySummary[] }) {
   // 가로 눈금 4줄
   const ticks = [0, 1, 2, 3].map((k) => min + ((max - min) * k) / 3);
   const lowestValue = Math.min(...values);
+  // 같은 값이 여러 날 이어지면 점은 전부 녹색이지만 라벨은 하나만 붙인다 —
+  // 전부 붙이면 서로 겹쳐 읽을 수 없고, 기록을 처음 세운 날이 제일 의미 있다
+  const bestIndex = values.indexOf(lowestValue);
 
   return (
     <div className={styles.chartWrap}>
@@ -160,6 +177,24 @@ function TrendChart({ days }: { days: DaySummary[] }) {
             >
               <title>{`${shortDate(p.date)} · ${won(p.lowest)}`}</title>
             </circle>
+            {i === bestIndex && (
+              <text
+                className={styles.chartBestLabel}
+                x={x(i)}
+                y={y(p.lowest) + 19}
+                textAnchor={
+                  points.length === 1
+                    ? "middle"
+                    : i === 0
+                      ? "start"
+                      : i === points.length - 1
+                        ? "end"
+                        : "middle"
+                }
+              >
+                역대 최저 {manLabel(p.lowest)}
+              </text>
+            )}
             <text className={styles.chartLabel} x={x(i)} y={H - 8} textAnchor="middle">
               {shortDate(p.date)}
             </text>
@@ -336,6 +371,9 @@ export default function GuamWatchPage() {
   // 메일이 늦어도(앱 비밀번호 만료 등) 금액 자체는 화면에서 사실과 다르지
   // 않다 — 대신 "아직 확정되지 않았다"는 사실을 함께 보여준다.
   const headline = headlineState(history);
+  // 최상단 배너 — 지금 값이 지금껏 본 것 중 제일 쌀 때만 뜬다. 기준은
+  // headline 과 같은 관측 최저가라 둘이 어긋나지 않는다
+  const buy = buySignal(history);
   const best = headline.kind === "none" ? null : headline.sighting;
 
   // 전부 실패했으면 "조건에 맞는 편이 없다"가 아니라 "아무것도 확인 못 했다"다
@@ -352,6 +390,28 @@ export default function GuamWatchPage() {
 
   return (
     <main className={styles.page}>
+      {buy && (
+        <aside className={styles.buyBanner}>
+          <CheckIcon className={styles.buyIcon} />
+          <div>
+            <p className={styles.buyHead}>
+              지금이 역대 최저가입니다 —{" "}
+              <span className={styles.buyAmount}>{won(buy.quote.totalPrice)}</span>
+              <span className={styles.buyPer}>
+                1인 {won(perPersonAverage(buy.quote.totalPrice))}
+              </span>
+            </p>
+            <p className={styles.buyMeta}>
+              {buy.isNewRecord
+                ? `${stamp(buy.at)} 조회에서 신기록`
+                : `${stamp(buy.since)}부터 유지 중 · ${stamp(buy.at)} 조회 기준`}
+              {" · "}
+              {buy.quote.structure === "oneways" ? "편도 2장" : "왕복 1장"}
+            </p>
+          </div>
+        </aside>
+      )}
+
       <header className={styles.header}>
         <h1 className={styles.wordmark}>
           <Plane className={styles.wordmarkIcon} />

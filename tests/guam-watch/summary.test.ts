@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { emptyHistory, recordRun, type History } from "../../app/guam-watch/lib/history";
-import { headlineState, observedLowest, structureLine, summarize } from "../../app/guam-watch/lib/summary";
+import {
+  buySignal,
+  headlineState,
+  observedLowest,
+  structureLine,
+  summarize,
+} from "../../app/guam-watch/lib/summary";
 import type { Quote } from "../../app/guam-watch/lib/types";
 
 /** 왕복 1장 Quote. oneways 로 만들고 싶으면 opts 로 덮어쓴다 */
@@ -194,5 +200,90 @@ describe("structureLine", () => {
     const line = structureLine(quote(2_245_100, { structure: "oneways", legPrices: undefined }));
     expect(line).toContain("편도 2장");
     expect(line).not.toContain("왕복");
+  });
+});
+
+describe("buySignal", () => {
+  it("기록이 없으면 신호 없음", () => {
+    expect(buySignal(emptyHistory())).toBeNull();
+  });
+
+  it("최신 조회가 조건 충족 0건이면 신호 없음", () => {
+    const h = withRuns(
+      ["2026-12-28T09:30:00+09:00", quote(2_245_100)],
+      ["2026-12-29T09:30:00+09:00", null],
+    );
+    expect(buySignal(h)).toBeNull();
+  });
+
+  it("현재가 역대 최저가보다 비싸면 신호 없음", () => {
+    const h = withRuns(
+      ["2026-12-28T09:30:00+09:00", quote(2_244_200)],
+      ["2026-12-29T09:30:00+09:00", quote(2_245_100)],
+    );
+    expect(buySignal(h)).toBeNull();
+  });
+
+  it("첫 조회도 신기록이다", () => {
+    const signal = buySignal(withRuns(["2026-12-29T09:30:00+09:00", quote(2_245_100)]));
+    expect(signal?.isNewRecord).toBe(true);
+    expect(signal?.since).toBe("2026-12-29T09:30:00+09:00");
+    expect(signal?.quote.totalPrice).toBe(2_245_100);
+  });
+
+  it("이번 조회가 더 싸면 신기록", () => {
+    const signal = buySignal(
+      withRuns(
+        ["2026-12-27T09:30:00+09:00", quote(2_248_700)],
+        ["2026-12-28T09:30:00+09:00", quote(2_245_100)],
+        ["2026-12-29T09:12:00+09:00", quote(2_244_200)],
+      ),
+    );
+    expect(signal?.isNewRecord).toBe(true);
+    expect(signal?.at).toBe("2026-12-29T09:12:00+09:00");
+    expect(signal?.since).toBe("2026-12-29T09:12:00+09:00");
+  });
+
+  it("역대 최저가와 동률이면 신기록이 아니고, 처음 도달한 시각을 알려준다", () => {
+    const signal = buySignal(
+      withRuns(
+        ["2026-12-27T09:30:00+09:00", quote(2_248_700)],
+        ["2026-12-28T09:30:00+09:00", quote(2_244_200)],
+        ["2026-12-29T09:30:00+09:00", quote(2_244_200)],
+      ),
+    );
+    expect(signal?.isNewRecord).toBe(false);
+    expect(signal?.at).toBe("2026-12-29T09:30:00+09:00");
+    expect(signal?.since).toBe("2026-12-28T09:30:00+09:00");
+  });
+
+  it("같은 날 두 번 돌아 둘 다 최저가면 since 는 그날 첫 조회", () => {
+    const signal = buySignal(
+      withRuns(
+        ["2026-12-28T09:30:00+09:00", quote(2_245_100)],
+        ["2026-12-29T09:12:00+09:00", quote(2_244_200)],
+        ["2026-12-29T09:45:00+09:00", quote(2_244_200)],
+      ),
+    );
+    expect(signal?.isNewRecord).toBe(false);
+    expect(signal?.since).toBe("2026-12-29T09:12:00+09:00");
+  });
+
+  it("중간에 조회 실패가 끼어도 최저가 판정에 영향이 없다", () => {
+    const signal = buySignal(
+      withRuns(
+        ["2026-12-27T09:30:00+09:00", quote(2_244_200)],
+        ["2026-12-28T09:30:00+09:00", null],
+        ["2026-12-29T09:30:00+09:00", quote(2_244_200)],
+      ),
+    );
+    expect(signal?.isNewRecord).toBe(false);
+    expect(signal?.since).toBe("2026-12-27T09:30:00+09:00");
+  });
+
+  it("메일 발송 실패로 확정 전이어도 신호는 뜬다 — 가격은 실제로 관측한 값이다", () => {
+    const h = withRuns(["2026-12-29T09:30:00+09:00", quote(2_244_200)]);
+    const unnotified: History = { ...h, lowest: { ...h.lowest!, notified: false } };
+    expect(buySignal(unnotified)?.quote.totalPrice).toBe(2_244_200);
   });
 });
