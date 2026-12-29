@@ -374,6 +374,13 @@ export default function GuamWatchPage() {
   // 최상단 배너 — 지금 값이 지금껏 본 것 중 제일 쌀 때만 뜬다. 기준은
   // headline 과 같은 관측 최저가라 둘이 어긋나지 않는다
   const buy = buySignal(history);
+  // 표에서 "최저가" 뱃지를 달 금액. 그래프 라벨은 겹침 때문에 하루에만 붙이지만,
+  // 표는 줄마다 따로 읽히므로 그 금액에 도달한 날에 전부 단다 — 각 줄이
+  // "이날이 여태까지 중 제일 쌌다"고 말하는 것이고, 그건 전부 사실이다
+  const dayFloor = days.reduce<number | null>(
+    (lo, d) => (d.lowest !== null && (lo === null || d.lowest < lo) ? d.lowest : lo),
+    null,
+  );
   const best = headline.kind === "none" ? null : headline.sighting;
 
   // 전부 실패했으면 "조건에 맞는 편이 없다"가 아니라 "아무것도 확인 못 했다"다
@@ -562,7 +569,15 @@ export default function GuamWatchPage() {
                 <tbody>
                   {days.map((d) => (
                     <tr key={d.date}>
-                      <td>{shortDate(d.date)}</td>
+                      <td>
+                        {shortDate(d.date)}
+                        {d.lowest !== null && d.lowest === dayFloor && (
+                          <span className={styles.bestTag}>
+                            <CheckIcon className={styles.bestTagIcon} />
+                            최저가
+                          </span>
+                        )}
+                      </td>
                       <td className={styles.numCell}>
                         {d.lowest === null ? <span className={styles.barNone}>—</span> : won(d.lowest)}
                       </td>
