@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { emptyHistory, recordRun, type History } from "../../app/guam-watch/lib/history";
 import { runCheck, type RunDeps } from "../../app/guam-watch/lib/run";
-import type { LegQuote, Quote, Source, SourceName } from "../../app/guam-watch/lib/types";
+import type {
+  LegQuote,
+  Quote,
+  ReferenceSource,
+  Source,
+  SourceName,
+} from "../../app/guam-watch/lib/types";
 
 function quote(source: SourceName, totalPrice: number, ok = true): Quote {
   return {
@@ -504,5 +510,94 @@ describe("runCheck — perSource 는 소스별 진짜 최저가다 (왕복·편�
     await runCheck(d);
     expect(saved[0].runs[0].failures).toEqual(["trip"]);
     expect(saved[0].runs[0].perSource.trip).toBeNull();
+  });
+});
+
+// ── 참고가(구글) ─────────────────────────────────────────────
+//
+// 구글은 가는 편 목록 첫 화면까지만 열려서 왕복 조합을 검증할 수 없다
+// (sources/google.ts 상단 설명). 그 값은 기록·화면에만 남고 최저가 판정과
+// 메일에는 절대 끼면 안 된다 — 끼는 순간 실제로는 살 수 없는 가격을 알리게 된다.
+
+function fakeReferenceSource(name: SourceName, totalPrice: number): ReferenceSource {
+  return {
+    name,
+    fetchReference: async () => [
+      {
+        source: name,
+        totalPrice,
+        outbound: {
+          carrier: "대한항공",
+          departAt: "2027-02-23T09:50:00+09:00",
+          arriveAt: "2027-02-23T14:05:00+09:00",
+          stops: 0,
+        },
+        deepLink: "https://example.test/google",
+      },
+    ],
+  };
+}
+
+function brokenReferenceSource(name: SourceName): ReferenceSource {
+  return {
+    name,
+    fetchReference: async () => {
+      throw new Error("사이트가 오류 응답을 반환했습니다");
+    },
+  };
+}
+
+describe("runCheck — 조건 미검증 참고가", () => {
+  it("참고가를 기록에 남긴다", async () => {
+    const { d, saved } = deps({ referenceSources: [fakeReferenceSource("google", 2_100_000)] });
+    await runCheck(d);
+    expect(saved[0].runs[0].reference?.prices).toEqual([
+      expect.objectContaining({ source: "google", totalPrice: 2_100_000 }),
+    ]);
+  });
+
+  it("참고가가 더 싸도 최저가로 삼지 않는다 — 오는 편 조건을 검증하지 못한 값이다", async () => {
+    const { d, saved, sent } = deps({
+      sources: [fakeSource("naver", [quote("naver", 2_338_900)])],
+      referenceSources: [fakeReferenceSource("google", 1_000_000)],
+    });
+    await runCheck(d);
+    expect(saved[0].runs[0].best?.totalPrice).toBe(2_338_900);
+    expect(saved[0].lowest?.quote.totalPrice).toBe(2_338_900);
+    expect(sent[0].body).not.toContain("1,000,000");
+  });
+
+  it("참고가를 사이트별 비교표(perSource)에 섞지 않는다", async () => {
+    const { d, saved } = deps({ referenceSources: [fakeReferenceSource("google", 2_100_000)] });
+    await runCheck(d);
+    expect(saved[0].runs[0].perSource.google ?? null).toBeNull();
+  });
+
+  it("참고 소스가 실패해도 본 조회의 실패 목록·시도 수에 끼지 않는다", async () => {
+    // 본 조회(네이버)는 멀쩡한데 참고 소스만 실패한 상황. 여기서 참고 실패가
+    // failures 에 섞이면 "일부 사이트 조회 실패" 라고 화면·메일이 말하게 된다
+    const { d, saved } = deps({ referenceSources: [brokenReferenceSource("google")] });
+    await runCheck(d);
+    expect(saved[0].runs[0].failures).toEqual([]);
+    expect(saved[0].runs[0].attempted).toBe(1);
+    expect(saved[0].runs[0].reference?.failures).toEqual(["google"]);
+  });
+
+  it("본 조회가 전부 실패했는데 참고 소스가 성공해도 '조회 깨짐' 판정은 그대로다", async () => {
+    // 참고가는 조회 성공의 증거가 될 수 없다 — 그걸로 깨짐 판정을 덮으면
+    // 실제로는 아무 가격도 못 받는 상태가 조용히 묻힌다
+    const { d, saved } = deps({
+      sources: [brokenSource("naver")],
+      referenceSources: [fakeReferenceSource("google", 2_100_000)],
+    });
+    await runCheck(d);
+    expect(saved[0].runs[0].failures).toEqual(["naver"]);
+    expect(saved[0].consecutiveTotalFailures).toBe(1);
+  });
+
+  it("참고 소스가 없으면 기록에 참고가 칸을 만들지 않는다 — 없는 걸 있는 척하지 않는다", async () => {
+    const { d, saved } = deps();
+    await runCheck(d);
+    expect(saved[0].runs[0].reference).toBeUndefined();
   });
 });

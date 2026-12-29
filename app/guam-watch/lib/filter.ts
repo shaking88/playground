@@ -2,7 +2,13 @@ import { EARLIEST_DEPART_MIN, LATEST_ARRIVE_MIN } from "./config";
 import { minuteOfDay } from "./time";
 import type { Leg, LegQuote, Quote, SourceName } from "./types";
 
-const ALL_SOURCES: SourceName[] = ["naver", "skyscanner", "trip", "google"];
+/**
+ * 왕복·편도 Quote 를 내놓는 소스들. 구글은 여기 없다 — 가는 편 목록 첫 화면까지만
+ * 열려서 왕복 조합을 만들 수 없고, 조건 미검증 참고가(ReferencePrice)만 내놓는다
+ * (sources/google.ts 상단 설명). 칸을 만들어 두면 비교표에 영원히 비어 있는 줄이
+ * 하나 남아 "조회 실패"처럼 읽힌다.
+ */
+const QUOTE_SOURCES: SourceName[] = ["naver", "skyscanner", "trip"];
 
 /**
  * 거르는 규칙은 여기 한 곳에만 둔다. 소스 어댑터는 거르지 않는다.
@@ -50,9 +56,9 @@ export function cheapestLegQuote(legs: LegQuote[]): LegQuote | null {
 }
 
 /** 소스별 최저가. 결과가 없는 소스는 null — 메일의 비교 표가 이걸 쓴다 */
-export function cheapestBySource(quotes: Quote[]): Record<SourceName, number | null> {
-  const out = {} as Record<SourceName, number | null>;
-  for (const name of ALL_SOURCES) {
+export function cheapestBySource(quotes: Quote[]): Partial<Record<SourceName, number | null>> {
+  const out: Partial<Record<SourceName, number | null>> = {};
+  for (const name of QUOTE_SOURCES) {
     out[name] = cheapest(quotes.filter((q) => q.source === name))?.totalPrice ?? null;
   }
   return out;

@@ -11,6 +11,13 @@ const SOURCE_LABEL: Record<SourceName, string> = {
   google: "구글 항공권",
 };
 
+/**
+ * 메일의 "사이트별 최저가" 에 싣는 소스들. 구글은 없다 — 조건을 검증 못 한
+ * 참고가만 내놓기 때문이다(sources/google.ts 상단 설명). 메일은 "이 값으로 사라"
+ * 는 문서라서, 검증 못 한 값은 한 줄도 끼면 안 된다. 참고가는 화면에만 둔다.
+ */
+const MAIL_SOURCES: SourceName[] = ["naver", "skyscanner", "trip"];
+
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
 function won(n: number): string {
@@ -133,7 +140,7 @@ export function buildBody(a: MailArgs): string {
   // 제목 한 줄로 설명하는 쪽을 골랐다 — 대부분의 소스는 아직 왕복만 있어서
   // 행마다 달면 거의 다 "(왕복)" 으로 도배돼 오히려 훑어보기 어려워진다.
   lines.push("사이트별 최저가 (왕복·편도 중 더 싼 쪽)");
-  for (const name of Object.keys(SOURCE_LABEL) as SourceName[]) {
+  for (const name of MAIL_SOURCES) {
     const price = a.perSource[name];
     const isFailed = a.failures.includes(name);
     if (isFailed) {
@@ -160,7 +167,7 @@ export function buildBrokenSubject(): string {
 
 export function buildBrokenBody(failures: SourceName[], since: string): string {
   return [
-    `${since.slice(0, 10)} 부터 네 사이트 모두 연속으로 조회에 실패하고 있습니다.`,
+    `${since.slice(0, 10)} 부터 모든 사이트가 연속으로 조회에 실패하고 있습니다.`,
     "",
     `실패한 곳: ${failures.map((f) => SOURCE_LABEL[f]).join(", ")}`,
     "",

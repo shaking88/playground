@@ -2,124 +2,90 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { QUERY } from "../../app/guam-watch/lib/config";
-import { filterQuotes } from "../../app/guam-watch/lib/filter";
 import {
-  parseGoogle,
   parseKoreanTime,
-  pickOutboundCandidates,
+  pickReferenceCandidates,
+  pickReferencePrice,
   type GoogleRow,
 } from "../../app/guam-watch/lib/sources/google";
-import type { Leg } from "../../app/guam-watch/lib/types";
 
-// 2027-02-23 09:50 ICN 출발 대한항공 직항(실측, fixtures/google-outbound.json 두 번째 카드)을
-// 이미 고른 가는 편으로 가정한다. 다른 소스(네이버·트립닷컴)와 같은 조합이다.
-const outbound: Leg = {
-  carrier: "대한항공",
-  departAt: "2027-02-23T09:50:00+09:00",
-  arriveAt: "2027-02-23T14:05:00+09:00",
-  stops: 0,
-};
+/**
+ * 구글은 2026-12-29 실측 기준 "가는 편 목록" 첫 화면까지만 열린다 — 인원을 2명
+ * 이상으로 올리거나 가는 편을 클릭해 오는 편 목록으로 넘어가면 사이트가 오류
+ * 화면을 돌려준다(probe-google8/10). 그래서 구글은 왕복 조합을 검증할 수 없고,
+ * 1인 조회 첫 화면의 "그 가는 편을 포함한 최저 왕복가"만 참고가로 쓴다.
+ *
+ * 픽스처는 그 1인 조회 화면을 실측 그대로 뜬 것이다. 같은 항공편이 압축형 카드와
+ * 접근성 설명형 카드로 두 벌씩 실려 있다 — 중복 제거가 되는지까지 이 픽스처로 본다.
+ */
+const rows = JSON.parse(
+  readFileSync(join(__dirname, "fixtures/google-1pax-outbound.json"), "utf8"),
+) as GoogleRow[];
 
-const rows = JSON.parse(readFileSync(join(__dirname, "fixtures/google.json"), "utf8")) as GoogleRow[];
+describe("pickReferenceCandidates — 1인 조회 캡처본(google-1pax-outbound.json, 12행)", () => {
+  const candidates = pickReferenceCandidates(rows, QUERY);
 
-describe("parseGoogle — 캡처본(google.json, 오는 편 카드로 간주)", () => {
-  const quotes = parseGoogle(outbound, rows, QUERY);
+  it("같은 항공편이 두 벌로 실려 있어도 한 건으로 센다", () => {
+    // 픽스처 12행 = 항공편 6종 × (압축형 + 접근성 설명형). 중복을 지우지 않으면
+    // 조건 통과 후보가 2건으로 잡히고, 참고가 하나를 고르는 자리에서 같은 편이
+    // 두 번 경쟁한다
+    expect(candidates).toHaveLength(1);
+  });
 
-  it("캡처한 건수만큼 내놓는다", () => {
-    expect(quotes).toHaveLength(rows.length);
+  it("조건(직항·당일 07:00~22:00)을 통과한 가는 편만 남긴다", () => {
+    for (const c of candidates) {
+      expect(c.outbound.stops).toBe(0);
+      expect(c.outbound.arriveAt.slice(0, 10)).toBe(c.outbound.departAt.slice(0, 10));
+    }
+    // 오후 7:45 출발 대한항공은 괌에 다음날 도착이라 탈락한다
+    expect(candidates.some((c) => c.outbound.departAt.endsWith("T19:45:00+09:00"))).toBe(false);
+  });
+
+  it("남은 가는 편의 시각·항공사를 KST 로 환산해 담는다", () => {
+    expect(candidates[0].outbound).toEqual({
+      carrier: "대한항공",
+      departAt: "2027-02-23T09:50:00+09:00",
+      arriveAt: "2027-02-23T14:05:00+09:00", // 괌 15:05 → KST 14:05
+      stops: 0,
+    });
+  });
+
+  it("압축형 카드와 접근성 설명형 카드를 같은 항공편으로 읽는다", () => {
+    const compact = rows.find((r) => r.length > 1 && r[0] === "오전 9:50");
+    const accessible = rows.find((r) => r.length === 1 && r[0].startsWith("오전 9:50"));
+    expect(compact).toBeDefined();
+    expect(accessible).toBeDefined();
+    expect(pickReferenceCandidates([compact!], QUERY)).toEqual(
+      pickReferenceCandidates([accessible!], QUERY),
+    );
+  });
+});
+
+describe("pickReferencePrice — 참고가 한 건 고르기", () => {
+  const reference = pickReferencePrice(rows, QUERY);
+
+  it("1인가에 인원수를 곱해 3인 총액으로 만든다", () => {
+    // 카드에 적힌 ₩812,300 은 "성인 1명의 세금·수수료가 포함된" 값이다(실측 문구).
+    // 구글은 인원을 2명 이상으로 올리면 조회 자체가 막혀 3인 실가를 받을 길이 없다
+    expect(reference).not.toBeNull();
+    expect(reference!.totalPrice).toBe(812_300 * (QUERY.adults + QUERY.children));
   });
 
   it("source 를 google 로 찍는다", () => {
-    expect(quotes.every((q) => q.source === "google")).toBe(true);
+    expect(reference!.source).toBe("google");
   });
 
-  it("총액이 3인 기준으로 그럴듯한 범위다 — 1인당 금액을 그대로 담는 실수를 잡는다", () => {
-    // 구글은 애초에 3인 총액이라 곱하지 않는다. 실측 최저가 ₩1,748,700 근방부터
-    // 경유 포함 최고가 ₩7,324,700 까지 모두 이 범위 안이다
-    for (const q of quotes) {
-      expect(q.totalPrice).toBeGreaterThan(1_500_000);
-      expect(q.totalPrice).toBeLessThan(8_000_000);
-    }
+  it("조회 주소에 인원 문구를 넣지 않는다 — 넣으면 구글이 오류 화면을 준다", () => {
+    expect(reference!.deepLink).toBeDefined();
+    expect(reference!.deepLink).not.toMatch(/adult|child/);
+    expect(reference!.deepLink).toContain(QUERY.departDate);
+    expect(reference!.deepLink).toContain(QUERY.returnDate);
   });
 
-  it("시각이 KST ISO 모양이다", () => {
-    for (const q of quotes) {
-      expect(q.outbound.departAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+09:00$/);
-      expect(q.inbound.arriveAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+09:00$/);
-    }
-  });
-
-  it("괌 쪽 시각 환산(gumToKst)이 적용된다 — 빼먹으면 1시간 어긋난다", () => {
-    // google.json 은 실제로는 출발 항공편(ICN→GUM) 캡처본이지만, 여기서는 카드 하나를
-    // "오는 편(GUM→ICN)"으로 간주해 파싱 로직만 검증한다. 그래서 실제 비행시간이
-    // 아니라 괌 09:50 → KST 08:50(출발, gumToKst) / 15:05 는 이미 KST(도착, kst)
-    // 라는 정확한 변환값을 직접 확인한다 — 방향을 뒤집어 썼으므로 "직항=4시간대"
-    // 같은 실제 비행시간 범위 검사는 여기선 의미가 없다(별도로 pickOutboundCandidates
-    // 쪽에서 실제 방향으로 된 데이터로 그 검사를 한다).
-    const nonstop = quotes.find((q) => q.inbound.stops === 0);
-    expect(nonstop).toBeDefined();
-    expect(nonstop!.inbound.departAt).toBe("2027-02-28T08:50:00+09:00");
-    expect(nonstop!.inbound.arriveAt).toBe("2027-02-28T15:05:00+09:00");
-  });
-
-  it("가격에 인원수를 곱하지 않는다 — 카드의 ₩ 표기를 그대로 쓴다", () => {
-    const first = quotes[0];
-    expect(first.totalPrice).toBe(1_748_700); // google.json 첫 카드 그대로
-  });
-
-  it("filterQuotes 를 거치면 직항·시간대 조건을 만족하는 조합만 남는다", () => {
-    const matched = filterQuotes(quotes);
-    // google.json 에는 직항(경유 0회) 카드가 하나뿐이고, 그 카드의 괌 환산 도착
-    // 시각(14:05 KST)이 조건(07:00~22:00) 안이라 통과한다
-    expect(matched.length).toBeGreaterThanOrEqual(1);
-    expect(matched[0].inbound.stops).toBe(0);
-  });
-});
-
-describe("parseGoogle — 접근성 중복 텍스트가 줄바꿈 없이 이어붙은 실측 사례", () => {
-  // 실측 중(2026-12-23 npm run guam:now) 구글이 세션에 따라 시각·공항명을 압축형과
-  // 전체 설명형(접근성용)으로 중복해서 줄바꿈 없이 이어 붙여 내려준 적이 있었다
-  // ("오후 7:452월 23일 (화), 오후 7:45 – 오전 1:00+1...") — 그 실제 응답을 그대로
-  // 박제한 픽스처다. 줄 단위로 찾으면 이 카드를 못 읽는다.
-  const dupRows = JSON.parse(
-    readFileSync(join(__dirname, "fixtures/google-accessible-duplicate.json"), "utf8"),
-  ) as GoogleRow[];
-  const quotes = parseGoogle(outbound, dupRows, QUERY);
-
-  it("중복 텍스트 안에서도 압축형 시각·항공사·가격을 정확히 뽑는다", () => {
-    expect(quotes).toHaveLength(1);
-    const [q] = quotes;
-    expect(q.totalPrice).toBe(1_487_400);
-    expect(q.inbound.carrier).toBe("대한항공");
-    expect(q.inbound.stops).toBe(0);
-    // 오후 7:45(괌 현지, gumToKst) / 오전 1:00+1(인천, 다음날, kst)
-    expect(q.inbound.departAt).toBe("2027-02-28T18:45:00+09:00");
-    expect(q.inbound.arriveAt).toBe("2027-03-01T01:00:00+09:00");
-  });
-});
-
-describe("pickOutboundCandidates — 1단계 캡처본(google-outbound.json, 9건)", () => {
-  const outboundRows = JSON.parse(
-    readFileSync(join(__dirname, "fixtures/google-outbound.json"), "utf8"),
-  ) as GoogleRow[];
-  const candidates = pickOutboundCandidates(outboundRows, QUERY);
-
-  it("조건에 맞는 가는 편만 남긴다 — 실측상 09:50 대한항공 직항 하나뿐이다", () => {
-    expect(candidates).toHaveLength(1);
-    expect(candidates[0].departTimeText).toBe("오전 9:50");
-    expect(candidates[0].arriveTimeText).toBe("오후 3:05");
-    expect(candidates[0].leg.carrier).toBe("대한항공");
-    expect(candidates[0].leg.stops).toBe(0);
-    expect(candidates[0].leg.departAt).toBe("2027-02-23T09:50:00+09:00");
-    expect(candidates[0].leg.arriveAt).toBe("2027-02-23T14:05:00+09:00");
-  });
-
-  it("다음날 괌 도착(오후 7:45 → 오전 1:00+1)은 탈락한다", () => {
-    expect(candidates.some((c) => c.departTimeText === "오후 7:45")).toBe(false);
-  });
-
-  it("경유편은 직항만 보는 조건(nonstopOnly)에 의해 모두 탈락한다", () => {
-    expect(candidates.every((c) => c.leg.stops === 0)).toBe(true);
+  it("조건을 통과한 가는 편이 없으면 null 이다 — 없는 값을 지어내지 않는다", () => {
+    const onlyOvernight = rows.filter((r) => r.join("").startsWith("오후 7:45"));
+    expect(onlyOvernight.length).toBeGreaterThan(0);
+    expect(pickReferencePrice(onlyOvernight, QUERY)).toBeNull();
   });
 });
 

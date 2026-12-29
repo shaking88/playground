@@ -156,14 +156,14 @@ describe("buildBody", () => {
     const body = buildBody({
       best,
       prev: null,
-      perSource: { naver: 2_350_000, skyscanner: 2_338_900, trip: null, google: null },
-      failures: ["google"],
+      perSource: { naver: 2_350_000, skyscanner: null, trip: null },
+      failures: ["skyscanner"],
       at: "2026-12-23T21:30:00+09:00",
     });
     // 트립닷컴은 조회됐지만 결과가 없음
     expect(body).toContain("트립닷컴: 없음");
-    // 구글은 조회 실패
-    expect(body).toContain("구글 항공권: 조회 실패");
+    // 스카이스캐너는 조회 실패
+    expect(body).toContain("스카이스캐너: 조회 실패");
   });
 
   // 1인당 평균가 — 모든 사이트가 헤드라인으로 거는 "1인당" 수치와 비교할 수
@@ -189,12 +189,12 @@ describe("buildBody", () => {
     const body = buildBody({
       best,
       prev: null,
-      perSource: { naver: 2_350_000, skyscanner: 2_338_900, trip: null, google: 2_400_000 },
+      perSource: { naver: 2_350_000, skyscanner: 2_338_900, trip: 2_400_000 },
       failures: [],
       at: "2026-12-23T21:30:00+09:00",
     });
     expect(body).toContain("네이버 항공권: ₩2,350,000 (1인당 평균 ₩783,333)");
-    expect(body).toContain("구글 항공권: ₩2,400,000 (1인당 평균 ₩800,000)");
+    expect(body).toContain("트립닷컴: ₩2,400,000 (1인당 평균 ₩800,000)");
   });
 
   it("경유가 있는 편은 직항이 아니라 경유 횟수를 적는다", () => {
@@ -345,8 +345,35 @@ describe("buildBody — 편도 2장 조합", () => {
 describe("buildBrokenSubject / buildBrokenBody", () => {
   it("깨졌다는 사실과 언제부터인지 알린다", () => {
     expect(buildBrokenSubject()).toBe("[괌 항공권] 조회가 깨졌습니다");
-    const body = buildBrokenBody(["naver", "skyscanner", "trip", "google"], "2026-12-23T21:30:00+09:00");
-    expect(body).toContain("네 사이트 모두");
+    const body = buildBrokenBody(["naver", "skyscanner", "trip"], "2026-12-23T21:30:00+09:00");
+    // 소스 수가 바뀌어도 문구가 거짓이 되지 않아야 한다 — 구글이 빠지면서
+    // "네 사이트" 는 이미 틀린 말이 됐다
+    expect(body).toContain("모든 사이트가");
+    expect(body).not.toMatch(/네 사이트|세 사이트/);
     expect(body).toContain("2026-12-23");
+  });
+});
+
+describe("buildBody — 구글은 메일에 넣지 않는다", () => {
+  // 구글은 조건을 검증 못 한 참고가만 내놓는다(sources/google.ts 상단 설명).
+  // 메일은 "이 값으로 사라"는 문서다 — 검증 못 한 값이 한 줄이라도 섞이면
+  // 사용자가 그 가격을 사러 갔다가 조건에 안 맞는 편을 사게 된다.
+  const body = buildBody({
+    best,
+    prev: null,
+    roundtripPrice: 2_338_900,
+    perSource: { naver: 2_338_900, skyscanner: null, trip: null },
+    failures: [],
+    at: "2026-12-23T21:30:00+09:00",
+  });
+
+  it("사이트별 최저가 목록에 구글 줄이 없다", () => {
+    expect(body).not.toContain("구글");
+  });
+
+  it("나머지 세 사이트는 그대로 들어간다", () => {
+    expect(body).toContain("네이버 항공권");
+    expect(body).toContain("스카이스캐너");
+    expect(body).toContain("트립닷컴");
   });
 });

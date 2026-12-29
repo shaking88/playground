@@ -5,7 +5,7 @@ import { HISTORY_PATH } from "../app/guam-watch/lib/config";
 import { readHistory, writeHistory } from "../app/guam-watch/lib/history";
 import { sendMail } from "../app/guam-watch/lib/mail";
 import { nowKst, runCheck } from "../app/guam-watch/lib/run";
-import { allSources } from "../app/guam-watch/lib/sources";
+import { allReferenceSources, allSources } from "../app/guam-watch/lib/sources";
 
 /**
  * 작업 스케줄러로 돌 때는 콘솔 출력이 전부 버려진다(리다이렉트를 안 걸어뒀다).
@@ -70,6 +70,7 @@ async function main(): Promise<void> {
 
   await runCheck({
     sources: allSources(),
+    referenceSources: allReferenceSources(),
     now: () => new Date(),
     readHistory: () => readHistory(HISTORY_PATH),
     writeHistory: (h) => writeHistory(HISTORY_PATH, h),

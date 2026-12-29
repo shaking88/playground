@@ -6,7 +6,7 @@ import {
   filterLegQuotes,
   filterQuotes,
 } from "../../app/guam-watch/lib/filter";
-import type { Leg, LegQuote, Quote, SourceName } from "../../app/guam-watch/lib/types";
+import type { Leg, LegQuote, Quote } from "../../app/guam-watch/lib/types";
 
 function leg(departAt: string, arriveAt: string, stops = 0): Leg {
   return { carrier: "대한항공", departAt, arriveAt, stops };
@@ -187,14 +187,14 @@ describe("cheapestBySource", () => {
     const out = cheapestBySource([
       baseQuote({ source: "naver", totalPrice: 2_400_000 }),
       baseQuote({ source: "naver", totalPrice: 2_200_000 }),
-      baseQuote({ source: "google", totalPrice: 2_350_000 }),
+      baseQuote({ source: "trip", totalPrice: 2_350_000 }),
     ]);
-    const expected: Record<SourceName, number | null> = {
-      naver: 2_200_000,
-      skyscanner: null,
-      trip: null,
-      google: 2_350_000,
-    };
-    expect(out).toEqual(expected);
+    expect(out).toEqual({ naver: 2_200_000, skyscanner: null, trip: 2_350_000 });
+  });
+
+  it("구글 칸은 아예 만들지 않는다 — 참고가만 내놓는 소스라 비교할 Quote 가 없다", () => {
+    // 칸을 만들어 두면 화면·메일의 비교표에 영원히 "-" 인 줄이 하나 남아,
+    // 조회가 실패한 것처럼 읽힌다
+    expect(Object.keys(cheapestBySource([]))).toEqual(["naver", "skyscanner", "trip"]);
   });
 });

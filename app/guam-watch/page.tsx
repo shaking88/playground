@@ -259,8 +259,17 @@ function LegRow({
 
 // ── 사이트별 비교 ────────────────────────────────────────────
 
+/**
+ * 가격을 서로 비교할 수 있는 소스들. 구글은 여기 없다 — 조건을 검증한 왕복 조합을
+ * 못 받아서 같은 잣대로 비교할 수 없다. 대신 아래에 "참고가" 줄로 따로 나간다.
+ */
+const COMPARE_SOURCES: SourceName[] = ["naver", "skyscanner", "trip"];
+
 function SourceTable({ latest, cheapest }: { latest: RunRecord; cheapest: number | null }) {
-  const names = Object.keys(SOURCE_LABEL) as SourceName[];
+  const names = COMPARE_SOURCES;
+  const reference = latest.reference;
+  const googlePrice = reference?.prices.find((p) => p.source === "google") ?? null;
+  const googleFailed = reference?.failures.includes("google") ?? false;
 
   return (
     <div className={styles.tableWrap}>
@@ -317,6 +326,51 @@ function SourceTable({ latest, cheapest }: { latest: RunRecord; cheapest: number
               </tr>
             );
           })}
+
+          {/*
+           * 구글은 비교 대상이 아니라 "참고가"다. 가는 편 목록 첫 화면까지만 열려서
+           * 오는 편이 우리 시각 조건을 지키는지 확인할 길이 없다 — 그 값을 다른
+           * 사이트와 나란히 비교해 버리면 실제로는 살 수 없는 가격이 최저가처럼
+           * 보인다. 그래서 금액은 보여주되 비교 칸(1인 평균·최저가 대비)은 비운다.
+           */}
+          <tr>
+            <td>
+              <span className={styles.srcName}>{SOURCE_LABEL.google}</span>
+              <span className={styles.refTag}>참고</span>
+            </td>
+            <td className={styles.numCell}>
+              {googlePrice !== null ? (
+                <>
+                  {won(googlePrice.totalPrice)}
+                  <span
+                    className={styles.info}
+                    tabIndex={0}
+                    role="note"
+                    aria-label="참고가인 이유"
+                    aria-describedby="google-reference-reason"
+                  >
+                    <InfoIcon className={styles.infoIcon} />
+                    <span id="google-reference-reason" className={styles.tooltip}>
+                      구글은 가는 편 목록까지만 열리고, 가는 편을 고르면 오류 화면을 돌려줍니다.
+                      그래서 이 금액에 묶인 오는 편이 도착 조건({minuteLabel(LATEST_ARRIVE_MIN)}{" "}
+                      이전)을 지키는지 확인할 수 없어 최저가 비교에서 뺐습니다. 인원 조회도 막혀
+                      1인 요금에 {QUERY.adults + QUERY.children}을 곱한 값입니다.
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <span className={googleFailed ? styles.failText : styles.dash}>
+                  {latest.reference === undefined
+                    ? "조회 안 함"
+                    : googleFailed
+                      ? "조회 실패"
+                      : "조건 충족 없음"}
+                </span>
+              )}
+            </td>
+            <td className={`${styles.numCell} ${styles.dash}`}>-</td>
+            <td className={`${styles.numCell} ${styles.dash}`}>-</td>
+          </tr>
 
           {/*
            * 대한항공은 소스 목록에 없다. 왜 없는지 표에 한 줄이라도 두지 않으면

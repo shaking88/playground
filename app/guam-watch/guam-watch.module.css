@@ -386,6 +386,22 @@
   vertical-align: 1px;
 }
 
+/* 비교 대상이 아니라 참고용이라는 표시. 최저가 뱃지(.bestTag)와 같은 모양이되
+   색을 죽여서, 한눈에 "경쟁하는 값이 아니다" 로 읽히게 한다 */
+.refTag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.3rem;
+  border: 1px solid var(--line);
+  color: var(--ink3);
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+
 .bestTagIcon {
   flex: none;
   width: 10px;

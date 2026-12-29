@@ -1,46 +1,36 @@
 import type { BrowserContext, Page } from "playwright";
-import { humanPause, withBrowser } from "../browser";
+import { withBrowser } from "../browser";
 import { EARLIEST_DEPART_MIN, LATEST_ARRIVE_MIN } from "../config";
 import { nextDay, parsePrice, parseStops } from "../parse";
 import { gumToKst, kst, minuteOfDay } from "../time";
-import type { Leg, Quote, SearchQuery, Source } from "../types";
+import type { Leg, ReferencePrice, ReferenceSource, SearchQuery } from "../types";
 
 /**
  * 구글 항공편은 다섯 소스 중 유일하게 JSON API 가 없다 — 요금이 화면(DOM)에 그려진다
  * (실측: google-findings.md). 그래서 화면에서 카드 텍스트를 긁어 파싱해야 한다.
  *
- * 조회 주소는 tfs 프로토버프가 아니라 자연어 `q=` 파라미터를 쓴다 — 실측 결과 조건이
- * 그대로 정확히 반영됐고(google-findings.md), 날짜·인원이 바뀌어도 문자열만 바뀌므로
- * tfs 를 화면에서 따다 박는 것보다 훨씬 질기다.
+ * ── 구글만 "참고가" 인 이유 (2026-12-29 실측, probe-google7~10) ──
+ * 구글은 이 자동화 크롬에서 가는 편 목록 첫 화면까지만 열어준다. 확인한 경계는 이렇다.
+ *   · 성인 1명 조회       → 결과 나옴
+ *   · 인원 2명 이상       → "죄송합니다. 오류가 발생했습니다" (주소로 묻든 화면
+ *                          드롭다운으로 올리든 같다. 노선·날짜를 바꿔도 같다)
+ *   · 가는 편 클릭(2단계) → 1인이어도 오류. 새로고침해도, 다른 카드를 눌러도 같다
  *
- * 다만 이번 구현 중 실측해보니 `q=` 문자열에 "nonstop" 단어를 넣으면(네이버·findings
- * 문서 작성 시점엔 됐었다) 구글이 간헐적으로 "죄송합니다. 오류가 발생했습니다" 에러
- * 화면을 반환했다(재현됨, 같은 질의를 "nonstop" 만 빼면 바로 결과가 나왔다). 그래서
- * 날짜·공항·인원만 자연어로 묻고 직항 여부는 트립닷컴(trip.ts)과 똑같이 받아온 결과를
- * 코드에서 걸러 "클릭할 가는 편"을 고르는 방식으로 처리한다 — 어차피 최종 직항·시각
- * 판정은 filter.ts 가 하므로 결과 집합 자체는 거르지 않는다.
+ * 2단계가 막혔으니 "가는 편 A + 오는 편 B" 조합 가격을 받을 수 없다. 1단계 카드의
+ * 가격은 "그 가는 편을 포함한 최저 왕복가"일 뿐이라, 그 최저가를 만든 오는 편이
+ * 우리 시각 조건(07:00~22:00 도착)을 지키는지 알 수 없다. 조건을 검증하지 못한 값을
+ * 최저가 판정에 넣으면 실제로는 살 수 없는 가격으로 메일이 나간다 — 이 프로젝트가
+ * 가장 피해야 할 실패다. 그래서 구글은 Quote 를 내놓지 않고 ReferencePrice 만
+ * 내놓으며, 그 값은 화면에만 "조건 미검증 참고가"로 표시된다.
  *
- * 왕복은 2단계다(findings) — 출발 항공편 목록이 먼저 뜨고, 가는 편을 고르면 오는 편
- * 목록이 뜬다. 목록의 가격은 "그 가는 편을 포함한 최저 왕복가"라 우리 조건(양쪽 편
- * 다 시각 통과)을 그것만으로는 판정할 수 없다 — 조건에 맞는 가는 편을 직접 클릭해야
- * 오는 편별 실제 조합 가격을 알 수 있다. trip.ts 와 같은 구조다.
+ * 인원이 1명으로 고정되므로 가격도 1인 총액이다. 3인 총액을 만들려면 인원수를
+ * 곱해야 한다 — 네이버·트립닷컴·스카이스캐너와 같은 처리다. (예전 이 파일에는
+ * "구글은 3인 총액이라 곱하지 말 것"이라는 주석이 있었는데, 그건 3인 조회가
+ * 되던 시절 이야기다. 지금은 3인 조회 자체가 막혀 있다.)
  */
 
-/** 카드 하나에서 뽑아낸 원본 줄들. 순서·형식은 실측 그대로다 (예: tests/guam-watch/fixtures/google.json) */
+/** 카드 하나에서 뽑아낸 원본 줄들. 순서·형식은 실측 그대로다 (예: tests/guam-watch/fixtures/google-1pax-outbound.json) */
 export type GoogleRow = string[];
-
-/** 가는 편 후보 하나 — 클릭해서 2단계로 넘어갈 가치가 있는지 이미 판단이 끝난 상태 */
-export interface OutboundCandidate {
-  leg: Leg;
-  /** 화면에서 이 카드를 다시 찾기 위한 원본 출발 시각 문자열 (예: "오전 9:50") */
-  departTimeText: string;
-  /**
-   * 원본 도착 시각 문자열 (예: "오후 3:05"). 출발 시각만으로는 카드를 특정하지
-   * 못한다 — 같은 분에 출발하는 다른 항공사·경유 조합이 있을 수 있다(코드셰어 등).
-   * 그래서 클릭할 때 출발·도착 시각을 함께 본다(trip.ts 의 clickOutboundCard 와 같은 방식).
-   */
-  arriveTimeText: string;
-}
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -95,8 +85,8 @@ interface ParsedCard {
   arrive: KoreanTime;
   carrier: string;
   stops: number;
-  /** 3인 총액 KRW. 곱하지 않는다 — 근거는 parseGoogle 주석 참고 */
-  totalPrice: number;
+  /** 카드에 적힌 금액 그대로. 1인 총액이다 (파일 상단 설명 참고) */
+  price: number;
 }
 
 /**
@@ -104,10 +94,9 @@ interface ParsedCard {
  * 구분선·직항/경유 문구·₩ 로 시작하는 금액)으로 찾는다.
  *
  * 줄 수에 기대지 않는 이유: (1) 경유편은 "5시간 25분 MNL" 같은 경유지 줄이 끼어들어
- * 카드마다 줄 수가 다르고, (2) 실측 중 확인한 더 중요한 사실인데, 구글이 화면
- * 접근성용 상세 문구(예: "2월 23일 (화), 오후 7:45")를 시각·공항 코드 바로 뒤에
- * 줄바꿈 없이 그대로 이어 붙여 내려줄 때가 있다(세션에 따라 다름, 실측 재현됨) —
- * 그러면 한 "줄"처럼 보이던 것이 시각·공항명이 중복된 긴 문자열 하나가 된다.
+ * 카드마다 줄 수가 다르고, (2) 실측 중 확인한 더 중요한 사실인데, 구글이 같은
+ * 항공편을 압축형 카드와 "접근성 설명형" 카드(시각·공항명이 줄바꿈 없이 길게
+ * 이어붙은 한 줄짜리)로 두 벌씩 내려준다 — 픽스처에 두 모양이 다 들어 있다.
  * 그래서 전체 텍스트를 한 덩어리로 보고, "–" 구분선 앞/뒤에서 각각 "첫 번째" 시각
  * 표기를 가는 편/오는 편 시각으로 쓴다 — 중복이 있어도 항상 압축형이 먼저 나온다.
  * 항공사명은 오는 편 쪽 마지막(중복 포함) 시각 표기 바로 다음부터, 소요시간
@@ -150,7 +139,7 @@ function parseCard(row: GoogleRow): ParsedCard {
     arrive: parseKoreanTime(arriveTimeText),
     carrier,
     stops: parseStops(stopsMatch ? stopsMatch[0] : ""), // 못 찾으면 parseStops 가 안전하게 경유(1)로 본다
-    totalPrice: parsePrice(priceMatch[0]),
+    price: parsePrice(priceMatch[0]),
   };
 }
 
@@ -165,22 +154,10 @@ function toOutboundLeg(card: ParsedCard, q: SearchQuery): Leg {
   };
 }
 
-/** 오는 편: 출발 괌(KST 환산, q.returnDate), 도착 인천(이미 KST, +N일 반영) */
-function toInboundLeg(card: ParsedCard, q: SearchQuery): Leg {
-  const arriveDate = applyOffset(q.returnDate, card.arrive.dayOffset);
-  return {
-    carrier: card.carrier,
-    departAt: gumToKst(q.returnDate, card.depart.hhmm),
-    arriveAt: kst(arriveDate, card.arrive.hhmm),
-    stops: card.stops,
-  };
-}
-
 /**
- * 가는 편 하나가 "클릭해볼 가치가 있는지" 판단한다. trip.ts 의 isWithinTimeWindow 와
- * 같은 역할 — 필터링이 아니라 2단계로 넘어가기 위한 사이트 조작용 선택이다. 여기서
- * 추린 가는 편의 오는 편 조합은 거르지 않고 그대로 Quote 로 내놓고, 최종 판정은
- * 여전히 filter.ts 가 양쪽 편을 함께 보고 내린다.
+ * 가는 편이 우리 조건(07:00 이후 출발, 당일 22:00 이전 도착) 안인지 본다.
+ * 오는 편은 구글이 알려주지 않으므로 여기서 보는 것은 절반뿐이다 — 그래서 결과가
+ * Quote 가 아니라 ReferencePrice 다.
  */
 function isWithinTimeWindow(leg: Leg): boolean {
   if (minuteOfDay(leg.departAt) < EARLIEST_DEPART_MIN) return false;
@@ -189,61 +166,50 @@ function isWithinTimeWindow(leg: Leg): boolean {
   return true;
 }
 
-/**
- * 1단계(출발 항공편) 카드 중 클릭해 2단계로 넘어갈 후보를 추린다.
- * q.nonstopOnly 는 사이트에 요청하지 않는다(위 파일 설명 주석 참고) — 받아온 전체
- * 목록에서 코드로 직항·시간대만 거른다.
- */
-export function pickOutboundCandidates(rows: GoogleRow[], q: SearchQuery): OutboundCandidate[] {
-  const out: OutboundCandidate[] = [];
-  for (const row of rows) {
-    const card = parseCard(row);
-    const leg = toOutboundLeg(card, q);
-    if (q.nonstopOnly && leg.stops !== 0) continue;
-    if (!isWithinTimeWindow(leg)) continue;
-    out.push({ leg, departTimeText: card.departTimeText, arriveTimeText: card.arriveTimeText });
-  }
-  return out;
+/** 같은 항공편이 압축형·접근성형으로 두 벌 실리므로, 내용이 같으면 한 건으로 본다 */
+function cardKey(card: ParsedCard): string {
+  return [card.departTimeText, card.arriveTimeText, card.carrier, card.stops, card.price].join("|");
 }
 
 /**
- * 2단계(오는 편) 카드들을 이미 고른 가는 편(outbound)과 묶어 Quote[] 로 만든다.
- * 거르지 않는다 — 직항·시각 최종 판정은 filter.ts 몫이다.
- *
- * 가격에 인원수(3명)를 곱하지 않는다 — 화면에 "가격에는 승객 3명의 필수 세금과
- * 수수료가 포함됩니다"라고 명시돼 있다(실측, .superpowers/sdd/2026-12-23-guam-flight-watch/
- * capture/google/q-param.txt). 네이버·트립닷컴은 1인당 표시라 ×3 이 필요하지만 구글은
- * 이미 3인 총액이라 여기서 곱하면 3배로 어긋난다. 나중에 "다른 소스랑 맞추겠다"며
- * 곱하는 식으로 고치지 말 것.
+ * 참고가 후보를 싼 순서로 추린다. 중복 카드를 지우고, 가는 편이 직항·시간대 조건을
+ * 지키는 것만 남긴다. 가격은 1인가에 인원수를 곱해 3인 총액으로 바꾼다.
  */
-export function parseGoogle(outbound: Leg, rows: GoogleRow[], q: SearchQuery): Quote[] {
+export function pickReferenceCandidates(rows: GoogleRow[], q: SearchQuery): ReferencePrice[] {
+  const people = q.adults + q.children;
   const deepLink = searchUrl(q);
-  return rows.map((row) => {
+  const seen = new Set<string>();
+  const out: ReferencePrice[] = [];
+
+  for (const row of rows) {
     const card = parseCard(row);
-    return {
-      source: "google" as const,
-      structure: "roundtrip" as const,
-      totalPrice: card.totalPrice,
-      outbound,
-      inbound: toInboundLeg(card, q),
-      deepLink,
-    };
-  });
+    const key = cardKey(card);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const outbound = toOutboundLeg(card, q);
+    if (q.nonstopOnly && outbound.stops !== 0) continue;
+    if (!isWithinTimeWindow(outbound)) continue;
+
+    out.push({ source: "google", totalPrice: card.price * people, outbound, deepLink });
+  }
+
+  return out.sort((a, b) => a.totalPrice - b.totalPrice);
+}
+
+/** 참고가 한 건. 조건을 통과한 가는 편이 없으면 null — 없는 값을 지어내지 않는다 */
+export function pickReferencePrice(rows: GoogleRow[], q: SearchQuery): ReferencePrice | null {
+  return pickReferenceCandidates(rows, q)[0] ?? null;
 }
 
 // ── 브라우저 조작. 파싱(위)과는 분리한다 — 테스트는 전부 위 함수들을 픽스처로 돌린다 ──
 
 /**
- * 조회 주소. QUERY 에서 그대로 조립한다 — 날짜·인원을 여기 다시 적지 않는다.
- * nonstop 은 넣지 않는다 (파일 상단 설명 주석 참고).
+ * 조회 주소. 인원을 적지 않는다 — 적는 순간 구글이 오류 화면을 준다(파일 상단 설명).
+ * 인원을 빼면 구글 기본값인 성인 1명으로 조회된다.
  */
 function naturalLanguageQuery(q: SearchQuery): string {
-  const adultsWord = q.adults === 1 ? "adult" : "adults";
-  const childrenWord = q.children === 1 ? "child" : "children";
-  return (
-    `Flights to ${q.to} from ${q.from} on ${q.departDate} through ${q.returnDate} ` +
-    `${q.adults} ${adultsWord} ${q.children} ${childrenWord}`
-  );
+  return `Flights to ${q.to} from ${q.from} on ${q.departDate} through ${q.returnDate}`;
 }
 
 function searchUrl(q: SearchQuery): string {
@@ -253,8 +219,8 @@ function searchUrl(q: SearchQuery): string {
 
 /**
  * 결과 화면이 "죄송합니다. 오류가 발생했습니다" 에러 상태인지 확인한다. 캡차나
- * 인터스티셜이 아니라 구글 쪽의 일반적인 조회 실패 화면이다 — 실측 중 간헐적으로
- * 재현됐다. 풀거나 우회하지 않고 바로 실패로 처리한다.
+ * 인터스티셜이 아니라 구글 쪽의 일반적인 조회 실패 화면이다. 풀거나 우회하지 않고
+ * 바로 실패로 처리한다.
  */
 async function assertNoSiteError(page: Page): Promise<void> {
   const text = await page.evaluate(() => document.body.innerText);
@@ -265,12 +231,10 @@ async function assertNoSiteError(page: Page): Promise<void> {
 
 /**
  * 결과 카드를 읽는다. 클래스명이 난독화돼 있어(실측) role 기반으로 먼저 찾는다 —
- * findings 문서 실측 당시엔 role="list" 안의 role="listitem" 들이 카드였다. 다만 이번
- * 구현 중 재실측해보니(동일 조회) role="listitem" 이 전혀 안 잡히는 세션도 있었다 —
- * 구글이 계정/세션/실험군에 따라 다른 마크업을 내려주는 것으로 보인다. 그래서
- * role 기반이 0건이면 텍스트 패턴(시각 2개 + 가격)으로 카드 영역을 직접 찾는
- * readRowsByTextPattern 으로 다시 시도한다 — 이쪽은 role 이나 클래스명에 전혀
- * 기대지 않아 더 질기다.
+ * findings 문서 실측 당시엔 role="list" 안의 role="listitem" 들이 카드였다. 다만
+ * role="listitem" 이 전혀 안 잡히는 세션도 있었다 — 구글이 계정/세션/실험군에 따라
+ * 다른 마크업을 내려준다. 그래서 role 기반이 0건이면 텍스트 패턴(시각 2개 + 가격)
+ * 으로 카드 영역을 직접 찾는 readRowsByTextPattern 으로 다시 시도한다.
  */
 async function readRows(page: Page): Promise<GoogleRow[]> {
   const byRole = await readRowsByRole(page);
@@ -321,7 +285,15 @@ async function readRowsByTextPattern(page: Page): Promise<GoogleRow[]> {
         cur = cur.parentElement;
       }
     }
-    return Array.from(cardRoots).map((el) => el.innerText ?? el.textContent ?? "");
+
+    // 한 카드가 가격 표기를 여러 번 담고 있으면(펼침 상세·접근성 문구) 가격마다
+    // 조상 탐색이 돌아 "카드 하나"와 "그 카드를 품은 더 큰 묶음"이 둘 다 잡힌다.
+    // 묶음 쪽은 같은 항공편 정보가 여러 벌 섞여 있어 항공사명이 엉뚱하게 읽힌다
+    // (실측: "GUM₩717,300왕복직항직항"). 다른 후보를 품은 요소는 버리고 가장
+    // 안쪽 것만 남긴다 — 그게 카드 한 장이다.
+    const roots = Array.from(cardRoots);
+    const innermost = roots.filter((r) => !roots.some((other) => other !== r && r.contains(other)));
+    return innermost.map((el) => el.innerText ?? el.textContent ?? "");
   });
 
   return lines
@@ -334,133 +306,27 @@ async function readRowsByTextPattern(page: Page): Promise<GoogleRow[]> {
     .filter((row) => row.length > 0);
 }
 
-async function captureOutboundRows(page: Page, q: SearchQuery): Promise<GoogleRow[]> {
-  await page.goto(searchUrl(q), { waitUntil: "domcontentloaded", timeout: 60_000 });
-  // 자연어 질의 결과가 그려지는 데 시간이 걸린다(실측, 7~9초)
-  await page.waitForTimeout(9_000);
-  await assertNoSiteError(page);
-  const rows = await readRows(page);
-  if (rows.length === 0) {
-    throw new Error("구글 항공편 결과를 하나도 읽지 못했습니다 (출발 항공편 목록)");
-  }
-  return rows;
-}
-
-/**
- * 가는 편 카드를 찾아 클릭한다. Playwright 의 getByText(exact: true) 를 쓰지 않는다 —
- * 실측 중 확인했듯 접근성 중복 문구 때문에 카드의 "자기 텍스트"가 압축 시각 하나로
- * 정확히 떨어지지 않는 세션이 있어(readRowsByTextPattern 주석 참고) exact 매칭이
- * 카드를 못 찾고 실패했다. 대신 readRowsByTextPattern 과 같은 방식(가격→조상 탐색)
- * 으로 카드 루트를 찾고, DOM 에서 직접 클릭한다 — role·exact 텍스트 어느 쪽에도
- * 기대지 않는다.
- *
- * 출발 시각만으로 카드를 고르지 않는다 — 같은 분에 출발하는 다른 항공사·경유
- * 조합이 있을 수 있어(코드셰어 등) 출발 시각 하나만 보면 엉뚱한 카드를 조용히
- * 클릭하고, 그 카드의 가는 편 정보와 뒤이어 읽은 오는 편 결과를 잘못 묶어버릴 수
- * 있다 — 숫자는 그럴듯해 보이는데 실제로는 틀린, 가장 무서운 실패 모드다.
- * trip.ts 의 clickOutboundCard 처럼 출발·도착 시각을 함께 봐서 카드를 특정한다.
- * 그래도 둘 다 같은 카드가 여럿이면(진짜 동시간대 중복) 추측하지 않고 바로
- * 실패시킨다 — 애매하면 멈춘다.
- */
-async function clickOutboundCard(page: Page, departTimeText: string, arriveTimeText: string): Promise<void> {
-  const result = await page.evaluate(
-    ({ depart, arrive }) => {
-      const PRICE_RE = /^₩[\d,]+$/;
-      const TIME_RE = /(오전|오후)\s*\d{1,2}:\d{2}(\+\d)?/g;
-
-      const priceNodes = Array.from(document.querySelectorAll("body *")).filter((el) =>
-        PRICE_RE.test((el.textContent ?? "").trim()),
-      ) as HTMLElement[];
-
-      const seen = new Set<HTMLElement>();
-      const matches: HTMLElement[] = [];
-      for (const leaf of priceNodes) {
-        let cur: HTMLElement | null = leaf;
-        for (let depth = 0; depth < 15 && cur; depth += 1) {
-          const text = cur.innerText ?? cur.textContent ?? "";
-          const timeMatches = text.match(TIME_RE) ?? [];
-          if (timeMatches.length >= 2) {
-            if (!seen.has(cur)) {
-              seen.add(cur);
-              const dashIdx = text.indexOf("–");
-              const before = dashIdx === -1 ? text : text.slice(0, dashIdx);
-              const after = dashIdx === -1 ? "" : text.slice(dashIdx + 1);
-              const firstDepart = (before.match(TIME_RE) ?? [])[0];
-              const firstArrive = (after.match(TIME_RE) ?? [])[0];
-              if (firstDepart === depart && firstArrive === arrive) {
-                matches.push(cur);
-              }
-            }
-            break;
-          }
-          cur = cur.parentElement;
-        }
-      }
-
-      if (matches.length === 1) {
-        matches[0].scrollIntoView({ block: "center" });
-        matches[0].click();
-        return "clicked";
-      }
-      if (matches.length === 0) return "not-found";
-      return "ambiguous";
-    },
-    { depart: departTimeText, arrive: arriveTimeText },
-  );
-
-  if (result === "not-found") {
-    throw new Error(`구글 화면에서 가는 편(${departTimeText} – ${arriveTimeText}) 카드를 찾지 못했습니다`);
-  }
-  if (result === "ambiguous") {
-    throw new Error(
-      `구글 화면에서 가는 편(${departTimeText} – ${arriveTimeText}) 카드가 여러 개 잡혀 특정할 수 없습니다`,
-    );
-  }
-}
-
-async function captureInboundRows(page: Page): Promise<GoogleRow[]> {
-  await page.waitForTimeout(6_000);
-  await assertNoSiteError(page);
-  const rows = await readRows(page);
-  if (rows.length === 0) {
-    throw new Error("구글 항공편 결과를 하나도 읽지 못했습니다 (오는 편 목록)");
-  }
-  return rows;
-}
-
-/** 가는 편 목록으로 되돌아간다. 가는 편 후보가 여러 건일 때만 쓴다 */
-async function goBackToOutboundList(page: Page): Promise<void> {
-  await page.goBack({ waitUntil: "domcontentloaded", timeout: 30_000 });
-}
-
-async function scrape(ctx: BrowserContext, q: SearchQuery): Promise<Quote[]> {
+async function scrapeReference(ctx: BrowserContext, q: SearchQuery): Promise<ReferencePrice[]> {
   const page = await ctx.newPage();
   try {
-    const outboundRows = await captureOutboundRows(page, q);
-    const candidates = pickOutboundCandidates(outboundRows, q);
-    // 조건에 맞는 가는 편이 하나도 없으면 클릭할 대상이 없다 — 조회 실패가 아니라
-    // "오늘은 조건 통과 조합이 없다"는 정상적인 결과다
-    if (candidates.length === 0) return [];
+    await page.goto(searchUrl(q), { waitUntil: "domcontentloaded", timeout: 60_000 });
+    // 자연어 질의 결과가 그려지는 데 시간이 걸린다(실측, 7~9초)
+    await page.waitForTimeout(9_000);
+    await assertNoSiteError(page);
 
-    const quotes: Quote[] = [];
-    for (let i = 0; i < candidates.length; i += 1) {
-      if (i > 0) {
-        await humanPause();
-        await goBackToOutboundList(page);
-        await page.waitForTimeout(9_000);
-      }
-      await humanPause();
-      await clickOutboundCard(page, candidates[i].departTimeText, candidates[i].arriveTimeText);
-      const inboundRows = await captureInboundRows(page);
-      quotes.push(...parseGoogle(candidates[i].leg, inboundRows, q));
+    const rows = await readRows(page);
+    if (rows.length === 0) {
+      throw new Error("구글 항공편 결과를 하나도 읽지 못했습니다 (가는 편 목록)");
     }
-    return quotes;
+    const reference = pickReferencePrice(rows, q);
+    // 조건에 맞는 가는 편이 없는 것은 조회 실패가 아니다 — 오늘은 참고가가 없을 뿐이다
+    return reference === null ? [] : [reference];
   } finally {
     await page.close();
   }
 }
 
-export const googleSource: Source = {
+export const googleReferenceSource: ReferenceSource = {
   name: "google",
-  fetchQuotes: (q) => withBrowser((ctx) => scrape(ctx, q)),
+  fetchReference: (q) => withBrowser((ctx) => scrapeReference(ctx, q)),
 };

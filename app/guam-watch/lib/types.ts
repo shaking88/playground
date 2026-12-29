@@ -73,6 +73,35 @@ export interface LegQuote {
   deepLink?: string;
 }
 
+/**
+ * 조건을 끝까지 검증하지 못한 "참고가". 최저가 판정·메일에 절대 넣지 않는다.
+ *
+ * 구글이 이 자리에 있다(2026-12-29 실측). 구글은 가는 편 목록 첫 화면까지만 열리고,
+ * 인원을 2명 이상으로 올리거나 가는 편을 클릭해 오는 편 목록으로 넘어가면 오류
+ * 화면을 돌려준다. 그 첫 화면의 가격은 "이 가는 편을 포함한 최저 왕복가"라서 오는
+ * 편이 우리 시각 조건을 어겨도 알 수 없다 — 그대로 최저가로 쓰면 실제로는 살 수
+ * 없는 가격을 알리게 된다. 그래서 Quote 가 아니라 이 타입으로 따로 담아 화면에만
+ * 보여준다. "숫자가 그럴듯해 보이는데 실제로는 틀린" 실패를 막는 경계다.
+ */
+export interface ReferencePrice {
+  source: SourceName;
+  /** 3인 총액 KRW. 사이트가 보여준 1인가에 인원수를 곱한 추정치다 */
+  totalPrice: number;
+  /** 이 가격에 포함된다고 사이트가 밝힌 가는 편. 오는 편은 알 길이 없다 */
+  outbound: Leg;
+  /** 화면에서 직접 확인하러 갈 링크 */
+  deepLink?: string;
+}
+
+/**
+ * 참고가만 내놓는 소스. Source 와 일부러 분리한 타입이다 — 한 배열에 섞어두면
+ * 언젠가 누군가 참고가를 최저가 판정에 흘려넣는다.
+ */
+export interface ReferenceSource {
+  name: SourceName;
+  fetchReference(q: SearchQuery): Promise<ReferencePrice[]>;
+}
+
 /** 소스 한 개의 조회 결과. 실패해도 나머지가 돌아야 하므로 예외 대신 값으로 담는다 */
 export interface SourceResult {
   source: SourceName;

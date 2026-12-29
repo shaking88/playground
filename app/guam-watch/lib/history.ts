@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Quote, SourceName } from "./types";
+import type { Quote, ReferencePrice, SourceName } from "./types";
 
 /** 실행 한 회차의 기록 */
 export interface RunRecord {
@@ -30,6 +30,20 @@ export interface RunRecord {
     /** 가는 편·오는 편 어느 쪽이든 편도 조회가 실패한 소스들 */
     failures: SourceName[];
   };
+  /**
+   * 조건을 끝까지 검증하지 못한 참고가(구글)와 그 조회 실패. best·perSource·failures
+   * 와 완전히 분리된 칸이다 — 여기 값은 최저가 판정에도, 메일에도, "조회가 깨졌다"
+   * 판정에도 쓰이지 않는다. 화면에 "참고" 라고 밝혀 보여주기 위해서만 남긴다.
+   *
+   * optional 인 이유는 onewayCheck 와 같다 — 이 필드가 생기기 전 기록엔 아예 없고,
+   * 과거 기록을 거짓으로 채우지 않는다. 참고 소스를 하나도 안 돌린 회차에도 넣지
+   * 않는다("참고가 없음"과 "참고를 안 봄"은 다르다).
+   */
+  reference?: {
+    prices: ReferencePrice[];
+    /** 참고가 조회가 실패한 소스들. failures 와 섞지 않는다 */
+    failures: SourceName[];
+  };
 }
 
 export interface History {
@@ -44,7 +58,7 @@ export interface History {
    * 결과에 따라 보정한다.
    */
   lowest: { at: string; quote: Quote; notified: boolean } | null;
-  /** 네 소스가 전부 실패한 횟수. 성공이 한 번이라도 섞이면 0 으로 되돌린다 */
+  /** 모든 소스가 전부 실패한 횟수. 성공이 한 번이라도 섞이면 0 으로 되돌린다 */
   consecutiveTotalFailures: number;
   /** "조회가 깨졌다" 경고를 보낸 시각. 중복 발송을 막는다 */
   brokenNotifiedAt?: string;

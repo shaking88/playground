@@ -2,11 +2,26 @@ import { BROKEN_AFTER_FAILURES, QUERY, WATCH_UNTIL } from "./config";
 import { cheapest, cheapestBySource, cheapestLegQuote, filterLegQuotes, filterQuotes } from "./filter";
 import { isNewLowest, recordRun, type History, type RunRecord } from "./history";
 import { buildBody, buildBrokenBody, buildBrokenSubject, buildSubject } from "./mail";
-import type { LegQuote, Quote, SearchQuery, Source, SourceName, SourceResult } from "./types";
+import type {
+  LegQuote,
+  Quote,
+  ReferencePrice,
+  ReferenceSource,
+  SearchQuery,
+  Source,
+  SourceName,
+  SourceResult,
+} from "./types";
 
 /** 바깥 세계는 전부 주입받는다. 덕분에 네트워크·파일·메일 없이 흐름을 테스트한다 */
 export interface RunDeps {
   sources: Source[];
+  /**
+   * 조건을 끝까지 검증하지 못한 참고가만 내놓는 소스(구글). sources 와 일부러 다른
+   * 칸이다 — 한 배열에 섞으면 언젠가 참고가가 최저가 판정으로 흘러들어간다.
+   * 비워두면 참고가를 아예 보지 않는다.
+   */
+  referenceSources?: ReferenceSource[];
   now: () => Date;
   readHistory: () => History;
   writeHistory: (h: History) => void;
@@ -77,6 +92,35 @@ async function collectLegs(
 }
 
 /**
+ * 참고가 소스를 조회한다. 실패는 호출자에게 값으로 돌려준다 — 본 조회의 failures 에
+ * 절대 섞지 않는다. 섞으면 참고가 하나가 깨졌을 뿐인데 화면·메일이 "사이트 조회
+ * 실패"라고 말하고, 최악의 경우 "전부 실패" 경고까지 오염된다.
+ */
+async function collectReferences(
+  sources: ReferenceSource[],
+  q: SearchQuery,
+  log: (msg: string) => void,
+): Promise<{ prices: ReferencePrice[]; failures: SourceName[] }> {
+  const prices: ReferencePrice[] = [];
+  const failures: SourceName[] = [];
+  for (const source of sources) {
+    try {
+      const found = await source.fetchReference(q);
+      prices.push(...found);
+      log(
+        found.length === 0
+          ? `${source.name} 참고가: 조건에 맞는 가는 편 없음`
+          : `${source.name} 참고가: ${found[0].totalPrice}(조건 미검증, 최저가 판정 제외)`,
+      );
+    } catch (e) {
+      failures.push(source.name);
+      log(`${source.name} 참고가 조회 실패 — ${msg(e)}`);
+    }
+  }
+  return { prices, failures };
+}
+
+/**
  * 조건을 통과한 가는 편·오는 편 최저가를 "같은 소스 안에서만" 합쳐 Quote 를 만든다.
  * 소스를 섞지 않는다 — 네이버 가는 편 + 트립닷컴 오는 편처럼 서로 다른 사이트에서
  * 한 장씩 사는 것도 실제로는 가능하지만, 그러면 "어디서 사라"가 두 곳이 되어
@@ -138,6 +182,10 @@ export async function runCheck(deps: RunDeps): Promise<void> {
     failures: [...onewayFailures],
   };
 
+  // 참고가. 본 조회와 완전히 별개 경로다 — 아래 best 계산에 들어가지 않는다
+  const referenceSources = deps.referenceSources ?? [];
+  const reference = await collectReferences(referenceSources, QUERY, deps.log);
+
   // 왕복과 편도 조합을 한 묶음으로 보고 최저가를 고른다 — 어느 구조든 싼 쪽이 이긴다
   const best = cheapest([...matched, ...onewayQuotes]);
   deps.log(
@@ -176,6 +224,9 @@ export async function runCheck(deps: RunDeps): Promise<void> {
     failures,
     attempted: deps.sources.length,
     onewayCheck,
+    // 참고 소스를 하나도 돌리지 않았으면 칸 자체를 만들지 않는다 — "참고가가
+    // 없었다"와 "참고가를 보지 않았다"는 다른 사실이다
+    ...(referenceSources.length > 0 ? { reference } : {}),
   };
   // recordRun 은 관측값을 기준으로 lowest 를 전진시킨다 — notified 는 "성공했다고
   // 가정"하고 true 로 낙관적으로 채운다. 메일이 실제로 실패하면 아래에서 notified 만
