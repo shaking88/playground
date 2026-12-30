@@ -1,12 +1,13 @@
 import furnitureFile from "./data/furniture.json";
 import heldItems from "./data/held-items.json";
 import rigRegistryFile from "./data/rig-registry.json";
+import paintRegistryFile from "./data/paint-registry.json";
 import { loadImg, src } from "./asset";
 import { ALL_ITEMS, ASSET_ORIGIN, partCoords } from "./game-data";
 import type { CatalogItem } from "./game-data";
 // 가구 리그에는 마스크가 없어 밝기 리컬러만 쓴다. recolorMasked 는 방 바닥용이고
 // room-render.ts 가 쓴다 — 여기서 import 하면 안 쓰는 import 가 되어 lint 가 막는다.
-import { HOUSE_SPRAY_SLOTS, tintByLuminance } from "./recolor";
+import { HOUSE_SPRAY_SLOTS, recolorMasked, tintByLuminance } from "./recolor";
 import type { SpriteBox } from "./room";
 
 /** 가구·소품 리그 한 항목. */
@@ -175,8 +176,8 @@ export interface PartPlacement {
  * 가구 리그는 파트가 하나뿐이고 그 칸이 포즈 전체를 채워서(cel.h === pose.h)
  * 이 식을 써도 결과가 dy = 0 으로 같다. 그래서 리그 종류를 가리지 않는다.
  */
-export function partPlacements(rig: Rig, facing: number): PartPlacement[] {
-  const pose = poseFor(rig, facing);
+export function partPlacements(rig: Rig): PartPlacement[] {
+  const pose = poseFor(rig);
   if (!pose) return [];
   const out: PartPlacement[] = [];
 
@@ -195,14 +196,35 @@ export function partPlacements(rig: Rig, facing: number): PartPlacement[] {
 }
 
 /**
- * 방 좌표가 놓일 점 — 늘 바닥 중앙이다.
+ * 방 좌표가 놓일 점 — 리그가 들고 있는 앵커를 그대로 쓴다.
  *
- * 리그가 들고 있는 앵커는 쓰임새가 제각각이다. 가구 리그는 마침 바닥 중앙이지만,
- * 소품 리그는 손에 쥐는 점(6,11)이고 몸 리그는 왼쪽 아래(0,76)다. 방에 놓을 때는
- * 전부 바닥에 세워야 하므로 리그 앵커 대신 바닥 중앙을 쓴다.
+ * 한동안 바닥 중앙(pose.w / 2)으로 덮어썼는데, 실제 빌라와 맞춰 보니 그게 틀렸다.
+ * 고사리 머리는 리그 앵커가 28 인데 바닥 중앙은 32.5 라 4.5px 밀린다. 잎이 가늘어서
+ * 그 정도만 밀려도 실루엣이 크게 어긋난다 — 실제 빌라의 고사리 40개 기준으로
+ * 리그 앵커는 IoU 0.50, 바닥 중앙은 0.17 이었다.
+ *
+ * 좌우로 뒤집은 물건은 앵커도 같이 뒤집힌다.
  */
-export function anchorFor(pose: Pose): { anchorX: number; anchorY: number } {
-  return { anchorX: pose.w / 2, anchorY: pose.h };
+export function anchorFor(pose: Pose, facing = 0): { anchorX: number; anchorY: number } {
+  const anchorX = facing === 1 ? pose.w - pose.anchorX : pose.anchorX;
+  return { anchorX, anchorY: pose.anchorY };
+}
+
+/**
+ * 아틀라스별 팔레트 마스크 — 번들의 paint 레지스트리를 접어 담은 것이다.
+ *
+ * 게임은 아틀라스마다 마스크 한 장과 기본색 16칸을 들고 있고, 마스크의 R 채널이
+ * 가리키는 칸만 스프레이 색으로 바꾼다. 마스크 경로는 거의 전부
+ * `<아틀라스>-mask.png` 라서 규칙에서 벗어나는 것만 `m` 으로 적어 뒀다.
+ */
+const PAINT_ATLASES = paintRegistryFile.atlases as Record<string, { p: number; m?: string }>;
+const PAINT_PALETTES = paintRegistryFile.palettes as number[][];
+
+/** 이 아틀라스를 마스크로 칠할 수 있으면 마스크 경로와 기본색을 준다. */
+export function paintInfoFor(atlasPath: string): { mask: string; defaults: number[] } | null {
+  const e = PAINT_ATLASES[atlasPath];
+  if (!e) return null;
+  return { mask: e.m ?? atlasPath.replace(/\.png$/, "-mask.png"), defaults: PAINT_PALETTES[e.p] };
 }
 
 const rigCache = new Map<string, Promise<Rig>>();
@@ -222,10 +244,19 @@ function cacheKey(item: CatalogItem, colorMap: number[] | null, facing: number):
   return `${item.key}:${facing}:${colorMap?.join(".") ?? ""}`;
 }
 
-/** 방향에 맞는 포즈를 고른다. 방향별 포즈가 없으면 0번을 쓴다. */
-function poseFor(rig: Rig, facing: number): Pose {
-  const state = rig.states?.[0];
-  const idx = state?.poses?.[facing] ?? state?.poses?.[0] ?? 0;
+/**
+ * 방에 놓을 때 쓰는 포즈 — 늘 그 상태의 첫 포즈다.
+ *
+ * 리그에는 방향별 포즈가 네 개 있지만(고사리 머리 normal = [0,3,1,2]) 방에 놓은
+ * 물건은 그걸 쓰지 않는다. 꾸미기 창의 방향 조절은 "좌우 뒤집기" 체크박스 하나뿐이고
+ * (번들에서 `facing: +!!checked` 로 0/1 만 보낸다), 뒤집기는 다른 방향 그림으로
+ * 갈아 끼우는 게 아니라 첫 포즈를 좌우로 되비친다.
+ *
+ * 실제 빌라의 고사리 40개로 맞춰 보면 차이가 크다 — 되비치면 실루엣 일치도(IoU)가
+ * 0.50, 방향 포즈(3번)로 갈아 끼우면 0.26 이다.
+ */
+function poseFor(rig: Rig): Pose {
+  const idx = rig.states?.[0]?.poses?.[0] ?? 0;
   return rig.poses[idx] ?? rig.poses[0];
 }
 
@@ -262,17 +293,19 @@ export async function loadSprite(
 
   const entry = rigFor(item);
   let rig: Rig;
-  let atlas: CanvasImageSource;
+  let atlas: HTMLImageElement;
+  let atlasPath: string | null = null;
 
   if (entry) {
     const fetchedRig = await loadRig(entry.metadata);
     // 아틀라스 경로는 리그 JSON 안(가구 리그)이나 레지스트리 항목(머리·장식·몸)에
     // 있다. 레지스트리 항목은 portrait 가 없고 atlas 로 들고 있다 — avatar.ts 와
     // 같은 자리에서 같은 값을 읽는다.
-    const atlasPath = fetchedRig.atlas ?? entry.atlas ?? entry.portrait;
-    if (!atlasPath) throw new Error(`${item.name} 의 아틀라스 경로가 없음`);
+    const path = fetchedRig.atlas ?? entry.atlas ?? entry.portrait;
+    if (!path) throw new Error(`${item.name} 의 아틀라스 경로가 없음`);
     rig = fetchedRig;
-    atlas = await loadImg(src(atlasPath));
+    atlasPath = path;
+    atlas = await loadImg(src(path));
   } else {
     // 리그가 전혀 없는 아이템. 상품 썸네일(CatalogItem.image)로 대신한다 —
     // 게임 스프라이트가 아니라 상품 썸네일이라는 뜻이다.
@@ -283,20 +316,32 @@ export async function loadSprite(
     atlas = img;
   }
 
-  // 색이 있으면 아틀라스를 먼저 칠한다. 가구 리그에는 마스크가 없어 밝기 기준으로 간다.
-  // 가구는 집용 스프레이로 칠하므로 16칸 전체를 그라데이션으로 쓴다.
-  const painted: CanvasImageSource = colorMap
-    ? tintByLuminance(atlas, colorMap, HOUSE_SPRAY_SLOTS)
-    : atlas;
+  // 색이 있으면 아틀라스를 먼저 칠한다. 게임과 같은 갈림길이다 — 팔레트 마스크가
+  // 있으면 마스크가 가리키는 칸만 colorMap 의 같은 칸으로 바꾸고, 없으면 밝기로
+  // 칠한다. 머리·장식·가구는 거의 다 마스크가 있어서 이쪽이 기본 경로다.
+  // 밝기 경로는 마스크를 못 찾은 아이템에만 남는 대비책이고, 그때는 집용
+  // 스프레이라 16칸 전체를 그라데이션으로 쓴다.
+  let painted: CanvasImageSource = atlas;
+  if (colorMap) {
+    const paint = atlasPath ? paintInfoFor(atlasPath) : null;
+    if (paint) {
+      const mask = await loadImg(src(paint.mask));
+      const slotColor = new Map<number, number[]>();
+      for (let s = 0; s < 16; s += 1) slotColor.set(s, colorMap);
+      painted = recolorMasked(atlas, mask, slotColor, paint.defaults);
+    } else {
+      painted = tintByLuminance(atlas, colorMap, HOUSE_SPRAY_SLOTS);
+    }
+  }
 
-  const pose = poseFor(rig, facing);
-  const canvas = document.createElement("canvas");
+  const pose = poseFor(rig);
+  let canvas = document.createElement("canvas");
   canvas.width = pose.w;
   canvas.height = pose.h;
-  const cx = canvas.getContext("2d")!;
+  let cx = canvas.getContext("2d")!;
   cx.imageSmoothingEnabled = false;
 
-  for (const { celIndex, dx, dy, flip } of partPlacements(rig, facing)) {
+  for (const { celIndex, dx, dy, flip } of partPlacements(rig)) {
     const cel = rig.cels[celIndex];
     cx.save();
     if (flip) {
@@ -309,7 +354,22 @@ export async function loadSprite(
     cx.restore();
   }
 
-  const { anchorX, anchorY } = anchorFor(pose);
+  // 좌우 뒤집기는 그린 결과를 통째로 되비친다 — 방향별 포즈로 갈아 끼우지 않는다.
+  if (facing === 1) {
+    const flipped = document.createElement("canvas");
+    flipped.width = pose.w;
+    flipped.height = pose.h;
+    const fx = flipped.getContext("2d")!;
+    fx.imageSmoothingEnabled = false;
+    fx.translate(pose.w, 0);
+    fx.scale(-1, 1);
+    fx.drawImage(canvas, 0, 0);
+    canvas = flipped;
+    cx = fx;
+  }
+  void cx;
+
+  const { anchorX, anchorY } = anchorFor(pose, facing);
   const made = {
     canvas,
     box: { w: pose.w, h: pose.h, anchorX: Math.round(anchorX), anchorY },

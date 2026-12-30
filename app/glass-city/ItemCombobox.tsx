@@ -2,10 +2,26 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import styles from "./glass-city.module.css";
-import type { CatalogItem } from "./lib/game-data";
+
+/**
+ * 콤보박스가 실제로 쓰는 것만 담은 최소 모양.
+ *
+ * 전에는 CatalogItem 을 그대로 받았는데, 그러면 카탈로그 아이템이 아닌 것(스프레이
+ * 목록 등)은 가짜 CatalogItem 을 지어내야 넘길 수 있다. 쓰는 칸만 요구하면
+ * CatalogItem 도 그대로 들어맞는다.
+ */
+export interface ComboOption {
+  key: string;
+  name: string;
+  /** 색이 본체인 항목의 대표 색(CSS). */
+  swatch?: string | null;
+  image?: string | null;
+  price?: number | null;
+  notSold?: boolean;
+}
 
 interface Props {
-  options: CatalogItem[];
+  options: ComboOption[];
   value: string;
   onChange: (key: string) => void;
   placeholder?: string;
@@ -46,7 +62,7 @@ export default function ItemCombobox({ options, value, onChange, placeholder }: 
     return q ? options.filter((o) => o.name.includes(q)) : options;
   }, [options, query]);
 
-  function choose(item: CatalogItem) {
+  function choose(item: ComboOption) {
     onChange(item.key);
     setOpen(false);
   }
@@ -133,7 +149,7 @@ export default function ItemCombobox({ options, value, onChange, placeholder }: 
                 )}
                 <span className={styles.comboName}>{o.name}</span>
                 {o.notSold && <span className={styles.comboNotSold}>미판매</span>}
-                {o.price !== null && (
+                {o.price != null && (
                   <span className={styles.comboPrice}>{o.price.toLocaleString()}T</span>
                 )}
               </button>

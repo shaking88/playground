@@ -2140,3 +2140,98 @@
     justify-content: space-between;
   }
 }
+
+/* 되돌리기·전체 지우기 — 가구가 많아져도 늘 패널 맨 위에 보이게 둔다. */
+.roomHistoryRow {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.roomHistoryRow button {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.roomHistoryRow button:hover:not(:disabled) {
+  border-color: var(--text-faint);
+}
+
+.roomHistoryRow button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 전체 지우기 확인 — 브라우저 confirm 창은 쓰지 않는다. */
+.roomConfirm {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.roomConfirm button {
+  padding: 3px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.roomConfirm small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-dim);
+}
+
+.dangerBtn {
+  border-color: #c0443a !important;
+  color: #e4675c !important;
+}
+
+.dangerBtn:hover {
+  background: rgba(192, 68, 58, 0.12) !important;
+}
+
+/* 좌우 뒤집기 — 게임 꾸미기 창과 같은 체크박스. */
+.roomCheck {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* 스프레이 고르기 — 45가지라 펼침 목록 대신 검색 상자를 쓴다. */
+.roomSprayPick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 2px;
+}
+
+.roomSprayLabel {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.roomSprayPick > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}

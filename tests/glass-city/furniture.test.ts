@@ -134,40 +134,40 @@ describe("partPlacements — 두 좌표계", () => {
   };
 
   it("가구 리그는 파트가 포즈를 통째로 채워서 (0,0) 그대로 나온다", () => {
-    expect(partPlacements(chairRig, 0)).toEqual([{ celIndex: 0, dx: 0, dy: 0, flip: false }]);
+    expect(partPlacements(chairRig)).toEqual([{ celIndex: 0, dx: 0, dy: 0, flip: false }]);
   });
 
   it("파트가 여럿인 리그는 아래쪽 기준으로 뒤집어 계산한다", () => {
     // sy = pose.h - part.y = 61-41 = 20 → dy = sy - cel.h = 20-12 = 8
-    expect(partPlacements(bearRig, 0)).toEqual([
+    expect(partPlacements(bearRig)).toEqual([
       { celIndex: 0, dx: 7, dy: 8, flip: false },
       { celIndex: 1, dx: 14, dy: 16, flip: false },
     ]);
   });
 
   it("빈 슬롯(frame 65535)은 그리지 않는다", () => {
-    expect(partPlacements(bearRig, 0).some((p) => p.celIndex === 65535)).toBe(false);
+    expect(partPlacements(bearRig).some((p) => p.celIndex === 65535)).toBe(false);
   });
 
   it("없는 칸을 가리키는 파트도 건너뛴다", () => {
     const broken = { ...chairRig, poses: [{ ...chairRig.poses[0], parts: [{ frame: 9, x: 0, y: 0, flags: 0 }] }] };
-    expect(partPlacements(broken, 0)).toEqual([]);
+    expect(partPlacements(broken)).toEqual([]);
   });
 });
 
-describe("anchorFor — 늘 바닥 중앙", () => {
+describe("anchorFor — 리그 앵커를 그대로", () => {
   it("가구는 리그 앵커와 결과가 같다", () => {
     const pose = { w: 77, h: 107, anchorX: 38.5, anchorY: 107, parts: [] };
     expect(anchorFor(pose)).toEqual({ anchorX: 38.5, anchorY: 107 });
   });
 
-  it("소품은 손에 쥐는 점(6,11) 대신 바닥 중앙에 세운다", () => {
-    const pose = { w: 37, h: 61, anchorX: 6, anchorY: 11, parts: [] };
-    expect(anchorFor(pose)).toEqual({ anchorX: 18.5, anchorY: 61 });
+  it("리그 앵커가 중앙이 아니어도 그대로 쓴다 — 게임이 그렇게 그린다", () => {
+    const pose = { w: 65, h: 53, anchorX: 28, anchorY: 53, parts: [] };
+    expect(anchorFor(pose)).toEqual({ anchorX: 28, anchorY: 53 });
   });
 
-  it("몸 리그는 왼쪽 아래(0,76) 대신 바닥 중앙에 세운다", () => {
-    const pose = { w: 55, h: 76, anchorX: 0, anchorY: 76, parts: [] };
-    expect(anchorFor(pose)).toEqual({ anchorX: 27.5, anchorY: 76 });
+  it("좌우로 뒤집으면 앵커도 반대편으로 간다", () => {
+    const pose = { w: 65, h: 53, anchorX: 28, anchorY: 53, parts: [] };
+    expect(anchorFor(pose, 1)).toEqual({ anchorX: 37, anchorY: 53 });
   });
 });

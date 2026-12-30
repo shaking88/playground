@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./glass-city.module.css";
 import ItemCombobox from "./ItemCombobox";
+import type { ComboOption } from "./ItemCombobox";
 import { isOpaqueAt, PLACEABLE_ITEMS, spriteBoxOf } from "./lib/furniture";
-import { HOME_SPRAYS } from "./lib/game-data";
+import { BODY_SPRAYS, HAIR_SPRAYS, HOME_SPRAYS } from "./lib/game-data";
 import type { CatalogItem } from "./lib/game-data";
 // 기본색은 colorMap: null 로 두고 loadSurfaces 가 처리한다. WALL_DEFAULTS·
 // FLOOR_DEFAULTS 를 여기서 쓸 일이 없어 import 하지 않는다.
@@ -18,19 +19,74 @@ import {
   clampX,
   clampY,
   clampZ,
-  FLOOR_H,
-  FLOOR_TOP,
+  fromScreen,
+  stepBackward,
+  stepForward,
   hitTest,
   sendToBack,
   toScreen,
 } from "./lib/room";
 import type { Placement } from "./lib/room";
+import { canRedo, canUndo, emptyHistory, record, redo, undo } from "./lib/history";
+import type { History } from "./lib/history";
+
+/** 되돌리기 한 칸 — 가구와 벽·바닥 색을 한 덩어리로 본다. */
+interface RoomSnapshot {
+  placements: Placement[];
+  colors: RoomColors;
+}
 
 interface Props {
   placements: Placement[];
   onChange: (next: Placement[]) => void;
   colors: RoomColors;
   onColors: (next: RoomColors) => void;
+}
+
+/**
+ * 이 아이템에 쓸 수 있는 스프레이 묶음.
+ *
+ * 게임의 스프레이는 몸(canType 0)·머리(1)·집(2)용으로 나뉜다. 바닥에 놓인 물건은
+ * 집용으로 칠하지만, 머리는 머리용으로도 칠할 수 있고 착용 장식은 몸용으로도
+ * 칠할 수 있다 — 실제 빌라의 고사리 머리 40개도 집용(짙은 녹색·바다색) 31개와
+ * 머리용(청록색) 9개가 섞여 있다.
+ */
+function sprayGroupsFor(
+  item: CatalogItem | null,
+): { label: string; sprays: typeof HOME_SPRAYS }[] {
+  const groups = [{ label: "집용", sprays: HOME_SPRAYS }];
+  if (item?.kind === "head") groups.push({ label: "머리용", sprays: HAIR_SPRAYS });
+  if (item?.kind === "accessory" || item?.kind === "body")
+    groups.push({ label: "몸용", sprays: BODY_SPRAYS });
+  return groups.filter((g) => g.sprays.length > 0);
+}
+
+/** colorMap 을 콤보박스 키로 쓴다 — 같은 색이 여러 묶음에 있어도 갈린다. */
+const sprayKey = (label: string, colorMap: number[]): string => `${label}:${colorMap.join(",")}`;
+
+/**
+ * 고를 수 있는 스프레이를 검색용 한 줄 목록으로 편다.
+ *
+ * 머리까지 치면 45가지라 펼침 목록으로는 못 찾는다. 이름 앞에 묶음을 붙여 둬서
+ * "머리용" 으로도 "바다" 로도 걸러진다.
+ */
+function sprayOptionsFor(item: CatalogItem | null): ComboOption[] {
+  return sprayGroupsFor(item).flatMap((g) =>
+    g.sprays.map((sp) => ({
+      key: sprayKey(g.label, sp.colorMap),
+      name: `${g.label} · ${sp.name}`,
+      swatch: sp.swatch,
+      price: sp.price,
+    })),
+  );
+}
+
+/** 콤보박스 키에서 colorMap 을 되뽑는다. */
+function colorMapFromKey(key: string): number[] | null {
+  const body = key.slice(key.indexOf(":") + 1);
+  if (!body) return null;
+  const nums = body.split(",").map(Number);
+  return nums.length === 16 && nums.every(Number.isFinite) ? nums : null;
 }
 
 /** 방 가운데 즈음. 새 가구를 여기에 놓는다. */
@@ -53,7 +109,82 @@ interface DrawArgs {
 export default function RoomBuilder({ placements, onChange, colors, onColors }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const dragRef = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const dragRef = useRef<{ id: string; dx: number; dy: number; lastSy: number } | null>(null);
+  const [history, setHistory] = useState<History<RoomSnapshot>>(() => emptyHistory<RoomSnapshot>());
+  const [askClear, setAskClear] = useState(false);
+
+  // 지금 값을 ref 로도 들고 있는다. 키보드 핸들러는 한 번만 붙이는데, 클로저가
+  // 처음 렌더의 placements 를 붙잡으면 Ctrl+Z 가 옛 값으로 되돌려 버린다.
+  // 렌더 중에 ref 를 건드리면 안 되므로 그리기와 같은 시점(effect)에 맞춘다.
+  const nowRef = useRef<RoomSnapshot>({ placements, colors });
+  useEffect(() => {
+    nowRef.current = { placements, colors };
+  }, [placements, colors]);
+
+  /** 바꾸기 전 상태를 기록하고 적용한다. 모든 편집은 이걸 거친다. */
+  const commit = useCallback(
+    (next: Partial<RoomSnapshot>) => {
+      setHistory((h) => record(h, nowRef.current));
+      if (next.placements) onChange(next.placements);
+      if (next.colors) onColors(next.colors);
+    },
+    [onChange, onColors],
+  );
+
+  const applySnapshot = useCallback(
+    (snap: RoomSnapshot) => {
+      onChange(snap.placements);
+      onColors(snap.colors);
+      setSelectedId((id) => (snap.placements.some((p) => p.id === id) ? id : null));
+    },
+    [onChange, onColors],
+  );
+
+  const doUndo = useCallback(() => {
+    setHistory((h) => {
+      const r = undo(h, nowRef.current);
+      if (!r) return h;
+      applySnapshot(r.value);
+      return r.history;
+    });
+  }, [applySnapshot]);
+
+  const doRedo = useCallback(() => {
+    setHistory((h) => {
+      const r = redo(h, nowRef.current);
+      if (!r) return h;
+      applySnapshot(r.value);
+      return r.history;
+    });
+  }, [applySnapshot]);
+
+  const commitColors = useCallback(
+    (next: RoomColors) => {
+      setHistory((h) => record(h, nowRef.current));
+      onColors(next);
+    },
+    [onColors],
+  );
+
+  const clearAll = useCallback(() => {
+    commit({ placements: [] });
+    setSelectedId(null);
+    setAskClear(false);
+  }, [commit]);
+
+  // Ctrl+Z / Ctrl+Shift+Z. 입력칸 안에서는 브라우저 기본 되돌리기를 막지 않는다.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
+      const el = e.target as HTMLElement | null;
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      e.preventDefault();
+      if (e.shiftKey) doRedo();
+      else doUndo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [doUndo, doRedo]);
 
   const itemByKey = useMemo(
     () => new Map(PLACEABLE_ITEMS.map((i) => [i.key, i])),
@@ -62,6 +193,13 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
 
   const selected = placements.find((p) => p.id === selectedId) ?? null;
   const selectedItem = selected ? itemByKey.get(selected.itemKey) ?? null : null;
+  const sprayOptions = useMemo(() => sprayOptionsFor(selectedItem), [selectedItem]);
+  // 지금 칠해진 색이 목록의 어느 줄인지 — colorMap 이 같은 줄을 찾는다.
+  const currentSprayKey =
+    (selected?.colorMap &&
+      sprayOptions.find((o) => colorMapFromKey(o.key)?.join(",") === selected.colorMap?.join(","))
+        ?.key) ||
+    "";
 
   // drawRoom 은 안에서 await loadSprite(...) 를 쓰는 비동기 함수라, 끝나기 전에
   // 또 부르면 두 번의 그리기가 같은 캔버스 컨텍스트에 겹쳐 들어가 화면이 깨진다.
@@ -128,20 +266,6 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
     };
   };
 
-  /**
-   * 화면 y(바닥 띠 안의 픽셀)를 방 y 로 되돌린다. `toScreen` 의 역변환이다.
-   *
-   * 좌우는 방 좌표와 화면 좌표가 그대로 같아서 섞어 써도 되지만, 앞뒤는
-   * `toScreen` 이 480 범위(20~500)를 바닥 띠 152px 로 눌러 담아 그려서, 드래그
-   * 중 화면 픽셀과 방 좌표를 그냥 더하고 빼면 끌림이 실제보다 훨씬 느려지고
-   * 바닥 안쪽 상당수 좌표는 캔버스 안에서 마우스로 닿지도 못한다.
-   */
-  const screenYToRoomY = (sy: number): number => {
-    const [y0, y1] = BOUNDS.y;
-    const t = (sy - FLOOR_TOP) / FLOOR_H;
-    return y0 + t * (y1 - y0);
-  };
-
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const { sx, sy } = toCanvas(e);
     const hit = hitTest(
@@ -162,7 +286,10 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
       // dx 는 좌우라 방 좌표 그대로 빼도 되지만, dy 는 반드시 화면 좌표(anchor.sy)로
       // 재야 한다 — hit.y(방 좌표)를 바로 쓰면 위 설명대로 어긋난다.
       const anchor = toScreen(hit.x, hit.y, hit.z);
-      dragRef.current = { id: hit.id, dx: sx - hit.x, dy: sy - anchor.sy };
+      // 끄는 동안은 기록하지 않고 시작할 때 한 번만 쌓는다. 프레임마다 쌓으면
+      // Ctrl+Z 를 수십 번 눌러야 끌기 하나가 되돌아간다.
+      setHistory((h) => record(h, nowRef.current));
+      dragRef.current = { id: hit.id, dx: sx - hit.x, dy: sy - anchor.sy, lastSy: sy };
       e.currentTarget.setPointerCapture(e.pointerId);
     }
   };
@@ -171,13 +298,19 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
     const drag = dragRef.current;
     if (!drag) return;
     const { sx, sy } = toCanvas(e);
+    // 화면의 한 점을 앞뒤와 높이로 함께 푼다 — 앞뒤만 쓰면 세로로 92px 밖에 못 가서
+    // 아무리 끌어도 화면 중간까지만 올라간다. Shift 를 누르면 높이만 바꾼다.
+    const next = fromScreen(sx - drag.dx, sy - drag.dy);
     onChange(
       placements.map((p) =>
         p.id === drag.id
-          ? { ...p, x: clampX(sx - drag.dx), y: clampY(screenYToRoomY(sy - drag.dy)) }
+          ? e.shiftKey
+            ? { ...p, z: clampZ(p.z + (drag.lastSy - sy)) }
+            : { ...p, x: next.x, y: next.y, z: next.z }
           : p,
       ),
     );
+    drag.lastSy = sy;
   };
 
   const endDrag = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -197,18 +330,20 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
         facing: 0,
         colorMap: null,
       };
-      onChange([...placements, p]);
+      // 새로 놓은 가구는 늘 맨 앞에 둔다. 방 가운데(앞뒤 260)에 떨어지는데,
+      // 그보다 앞에 있는 가구가 있으면 그 뒤에 가려져 방금 놓은 게 안 보인다.
+      commit({ placements: bringToFront([...placements, p], p.id) });
       setSelectedId(p.id);
     },
-    [placements, onChange],
+    [placements, commit],
   );
 
   const update = (id: string, patch: Partial<Placement>) => {
-    onChange(placements.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    commit({ placements: placements.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
   };
 
   const remove = (id: string) => {
-    onChange(placements.filter((p) => p.id !== id));
+    commit({ placements: placements.filter((p) => p.id !== id) });
     if (selectedId === id) setSelectedId(null);
   };
 
@@ -256,7 +391,7 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
             <select
               value={colors.wall?.join(",") ?? ""}
               onChange={(e) =>
-                onColors({
+                commitColors({
                   ...colors,
                   wall: e.target.value ? e.target.value.split(",").map(Number) : null,
                 })
@@ -275,7 +410,7 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
             <select
               value={colors.floor?.join(",") ?? ""}
               onChange={(e) =>
-                onColors({
+                commitColors({
                   ...colors,
                   floor: e.target.value ? e.target.value.split(",").map(Number) : null,
                 })
@@ -293,6 +428,45 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
       </section>
 
       <aside className={styles.roomSide}>
+        <div className={styles.roomHistoryRow}>
+          <button
+            type="button"
+            onClick={doUndo}
+            disabled={!canUndo(history)}
+            title="실행 취소 (Ctrl+Z)"
+          >
+            ↶ 실행 취소
+          </button>
+          <button
+            type="button"
+            onClick={doRedo}
+            disabled={!canRedo(history)}
+            title="다시 실행 (Ctrl+Shift+Z)"
+          >
+            ↷ 다시 실행
+          </button>
+          <button
+            type="button"
+            className={styles.ghostBtn}
+            onClick={() => setAskClear(true)}
+            disabled={placements.length === 0}
+          >
+            전체 지우기
+          </button>
+        </div>
+        {askClear && (
+          <p className={styles.roomConfirm} role="alert">
+            놓은 가구 {placements.length}개를 모두 뺄까요?{" "}
+            <button type="button" className={styles.dangerBtn} onClick={clearAll}>
+              전부 빼기
+            </button>{" "}
+            <button type="button" onClick={() => setAskClear(false)}>
+              그만두기
+            </button>
+            <small>실행 취소로 되돌릴 수 있어요.</small>
+          </p>
+        )}
+
         <h3 className={styles.sideTitle}>아이템 놓기</h3>
         <ItemCombobox
           options={PLACEABLE_ITEMS}
@@ -303,37 +477,6 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
           }}
           placeholder="아이템 찾기"
         />
-
-        <h3 className={styles.sideTitle}>배치한 가구 {placements.length}개</h3>
-        {placements.length === 0 ? (
-          <p className={styles.muted}>위에서 가구를 골라 방에 놓아 보세요.</p>
-        ) : (
-          <ul className={styles.roomList} onKeyDown={onListKeyDown}>
-            {placements.map((p) => {
-              const item = itemByKey.get(p.itemKey);
-              return (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    className={p.id === selectedId ? styles.roomListSel : styles.roomListBtn}
-                    aria-pressed={p.id === selectedId}
-                    onClick={() => setSelectedId(p.id)}
-                  >
-                    {item?.name ?? p.itemKey}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.cartRemove}
-                    aria-label={`${item?.name ?? "가구"} 빼기`}
-                    onClick={() => remove(p.id)}
-                  >
-                    ✕
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
 
         {selected && (
           <div className={styles.roomInspector}>
@@ -374,42 +517,77 @@ export default function RoomBuilder({ placements, onChange, colors, onColors }: 
             </label>
             <p className={styles.roomHint}>높이 값이 클수록 위로 올라가요.</p>
             <div className={styles.roomStackRow}>
-              <button type="button" onClick={() => onChange(bringToFront(placements, selected.id))}>
-                맨 앞으로
+              <button type="button" onClick={() => commit({ placements: sendToBack(placements, selected.id) })}>
+                맨 뒤
               </button>
-              <button type="button" onClick={() => onChange(sendToBack(placements, selected.id))}>
-                맨 뒤로
+              <button type="button" onClick={() => commit({ placements: stepBackward(placements, selected.id) })}>
+                뒤로
+              </button>
+              <button type="button" onClick={() => commit({ placements: stepForward(placements, selected.id) })}>
+                앞으로
+              </button>
+              <button type="button" onClick={() => commit({ placements: bringToFront(placements, selected.id) })}>
+                맨 앞
               </button>
             </div>
             <p className={styles.roomHint}>
-              겹친 가구 중 누가 위에 올지 정해요. 누르지 않은 가구끼리는 앞뒤 순서 그대로예요.
+              겹친 가구 중 누가 위에 올지 정해요. 게임의 꾸미기 창과 같은 네 가지예요.
+              한 칸씩 옮기면 그 방의 순서가 굳어서, 그 뒤로는 앞뒤를 바꿔도 순서는 이 버튼으로만 바뀌어요.
             </p>
-            <label>
-              색
-              <select
-                value={selected.colorMap?.join(",") ?? ""}
-                onChange={(e) =>
-                  update(selected.id, {
-                    colorMap: e.target.value ? e.target.value.split(",").map(Number) : null,
-                  })
+            <div className={styles.roomSprayPick}>
+              <span className={styles.roomSprayLabel}>색</span>
+              <ItemCombobox
+                options={sprayOptions}
+                value={currentSprayKey}
+                onChange={(key) =>
+                  update(selected.id, { colorMap: key ? colorMapFromKey(key) : null })
                 }
-              >
-                <option value="">기본색</option>
-                {HOME_SPRAYS.map((s) => (
-                  <option key={s.name} value={s.colorMap.join(",")}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="스프레이 이름 검색…"
+              />
+            </div>
+            <p className={styles.roomHint}>
+              비워 두면 기본색이에요. 묶음 이름(집용·머리용)으로도 걸러져요.
+            </p>
+            <label className={styles.roomCheck}>
+              <input
+                type="checkbox"
+                checked={selected.facing === 1}
+                onChange={(e) => update(selected.id, { facing: e.target.checked ? 1 : 0 })}
+              />
+              좌우 뒤집기
             </label>
-            <button
-              type="button"
-              className={styles.ghostBtn}
-              onClick={() => update(selected.id, { facing: (selected.facing + 1) % 4 })}
-            >
-              방향 전환
-            </button>
           </div>
+        )}
+
+        <h3 className={styles.sideTitle}>배치한 가구 {placements.length}개</h3>
+        {placements.length === 0 ? (
+          <p className={styles.muted}>위에서 가구를 골라 방에 놓아 보세요.</p>
+        ) : (
+          <ul className={styles.roomList} onKeyDown={onListKeyDown}>
+            {placements.map((p) => {
+              const item = itemByKey.get(p.itemKey);
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className={p.id === selectedId ? styles.roomListSel : styles.roomListBtn}
+                    aria-pressed={p.id === selectedId}
+                    onClick={() => setSelectedId(p.id)}
+                  >
+                    {item?.name ?? p.itemKey}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.cartRemove}
+                    aria-label={`${item?.name ?? "가구"} 빼기`}
+                    onClick={() => remove(p.id)}
+                  >
+                    ✕
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </aside>
     </div>

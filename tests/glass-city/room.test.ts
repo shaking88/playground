@@ -9,10 +9,16 @@ import {
   normalizePlacements,
   sendToBack,
   clampY,
-  FLOOR_TOP,
+  FLOOR_IMG_TOP,
+  DEPTH_ORIGIN,
+  clampDragX,
+  clampDragY,
   byDepth,
   sortedForDraw,
   toScreen,
+  fromScreen,
+  stepForward,
+  stepBackward,
   hitTest,
   cartFromPlacements,
   cartFromSprays,
@@ -27,16 +33,24 @@ import type { Placement, SpriteBox, CartLine } from "../../app/glass-city/lib/ro
 import { ALL_ITEMS, HOME_SPRAYS } from "../../app/glass-city/lib/game-data";
 
 describe("방 좌표 한계", () => {
-  it("게임과 같은 값을 쓴다", () => {
-    expect(BOUNDS.x).toEqual([14, 498]);
-    expect(BOUNDS.y).toEqual([20, 500]);
-    expect(BOUNDS.z).toEqual([0, 200]);
+  it("숫자칸 한계는 게임 번들의 Ze 와 같다", () => {
+    expect(BOUNDS.x).toEqual([-512, 1024]);
+    expect(BOUNDS.y).toEqual([0, 512]);
+    expect(BOUNDS.z).toEqual([-576, 576]);
   });
 
-  it("캔버스는 512x362 이고 바닥은 210 에서 시작한다", () => {
+  it("끌 때의 한계는 그보다 좁다 — 번들의 We() 와 같다", () => {
+    expect(clampDragX(-100)).toBe(14);
+    expect(clampDragX(9999)).toBe(498);
+    expect(clampDragY(0)).toBe(20);
+    expect(clampDragY(9999)).toBe(500);
+  });
+
+  it("장면은 512x288 이고 깊이 기준선과 바닥 그림 시작선은 다른 값이다", () => {
     expect(CANVAS_W).toBe(512);
-    expect(CANVAS_H).toBe(362);
-    expect(FLOOR_TOP).toBe(210);
+    expect(CANVAS_H).toBe(288);
+    expect(DEPTH_ORIGIN).toBe(176);
+    expect(FLOOR_IMG_TOP).toBe(202);
   });
 });
 
@@ -46,8 +60,8 @@ describe("clampX", () => {
   });
 
   it("범위 밖은 경계로 잡는다", () => {
-    expect(clampX(-100)).toBe(14);
-    expect(clampX(9999)).toBe(498);
+    expect(clampX(-9999)).toBe(-512);
+    expect(clampX(9999)).toBe(1024);
   });
 
   it("소수는 반올림한다", () => {
@@ -57,8 +71,8 @@ describe("clampX", () => {
 
 describe("clampY", () => {
   it("범위 밖은 경계로 잡는다", () => {
-    expect(clampY(0)).toBe(20);
-    expect(clampY(9999)).toBe(500);
+    expect(clampY(-5)).toBe(0);
+    expect(clampY(9999)).toBe(512);
   });
 });
 
@@ -77,20 +91,20 @@ describe("toScreen", () => {
     expect(toScreen(240, 20).sx).toBe(240);
   });
 
-  it("앞뒤 맨 뒤(20)는 바닥 띠 맨 위", () => {
-    expect(toScreen(240, 20).sy).toBe(210);
+  it("앞뒤 0 은 깊이 기준선", () => {
+    expect(toScreen(240, 0).sy).toBe(DEPTH_ORIGIN);
   });
 
-  it("앞뒤 맨 앞(500)은 바닥 띠 맨 아래", () => {
-    expect(toScreen(240, 500).sy).toBe(362);
+  it("앞뒤 맨 앞(512)은 기준선에서 92px 아래 — 게임의 173/1.875 와 같다", () => {
+    expect(toScreen(240, 512).sy).toBe(268);
   });
 
-  it("앞뒤 가운데는 바닥 띠 가운데", () => {
-    expect(toScreen(240, 260).sy).toBe(286);
+  it("앞뒤 1 당 0.18px 내려간다", () => {
+    expect(toScreen(240, 256).sy).toBe(222);
   });
 
-  it("범위 밖 좌표도 경계로 잡아서 투영한다", () => {
-    expect(toScreen(-50, 9999)).toEqual({ sx: 14, sy: 362 });
+  it("범위 밖 좌표도 자르지 않고 그대로 투영한다 — 화면 밖 배치가 게임에 있다", () => {
+    expect(toScreen(-50, 0)).toEqual({ sx: -50, sy: 176 });
   });
 });
 
@@ -122,11 +136,12 @@ describe("sortedForDraw", () => {
 const box40 = (): SpriteBox => ({ w: 40, h: 40, anchorX: 20, anchorY: 40 });
 
 describe("높이(z)", () => {
-  it("0 아래와 200 위는 잘라낸다", () => {
-    expect(clampZ(-5)).toBe(0);
+  it("-576 아래와 576 위만 잘라낸다 — 음수 높이도 게임에 있다", () => {
+    expect(clampZ(-38)).toBe(-38);
+    expect(clampZ(-9999)).toBe(-576);
     expect(clampZ(0)).toBe(0);
-    expect(clampZ(200)).toBe(200);
-    expect(clampZ(250)).toBe(200);
+    expect(clampZ(576)).toBe(576);
+    expect(clampZ(9999)).toBe(576);
   });
 
   it("소수는 반올림한다", () => {
@@ -151,10 +166,10 @@ describe("높이(z)", () => {
   });
 
   it("올려놓은 가구는 올라간 자리에서 집힌다", () => {
-    // 바닥점 (100,210) 짜리를 60 올리면 스프라이트는 y 110~150 으로 간다.
+    // 바닥점 (100,180) 짜리를 60 올리면 스프라이트는 y 80~120 으로 간다.
     const p = at("a", 100, 20, 60);
-    expect(hitTest([p], 100, 140, box40, () => true)?.id).toBe("a");
-    expect(hitTest([p], 100, 200, box40, () => true)).toBeNull();
+    expect(hitTest([p], 100, 100, box40, () => true)?.id).toBe("a");
+    expect(hitTest([p], 100, 170, box40, () => true)).toBeNull();
   });
 });
 
@@ -211,7 +226,7 @@ describe("쌓이는 순서(seq)", () => {
   it("집을 때도 맨 앞에 그려진 것부터 집는다", () => {
     const a = at("a", 100, 20, 0, 0);
     const b = at("b", 100, 20, 0, 1);
-    expect(hitTest([a, b], 100, 200, box40, () => true)?.id).toBe("b");
+    expect(hitTest([a, b], 100, 170, box40, () => true)?.id).toBe("b");
   });
 });
 
@@ -225,7 +240,7 @@ describe("normalizePlacements", () => {
 
   it("높이는 한계 안으로 들여놓는다", () => {
     const saved = [{ id: "a", itemKey: "900:a", x: 100, y: 100, z: 999, facing: 0, colorMap: null }];
-    expect(normalizePlacements(saved)[0].z).toBe(200);
+    expect(normalizePlacements(saved)[0].z).toBe(576);
   });
 
   it("배열이 아니면 빈 배열", () => {
@@ -240,35 +255,34 @@ describe("hitTest", () => {
   });
 
   it("bbox 안이고 불투명하면 집는다", () => {
-    // at("a",100,20) 의 바닥점은 (100,210) → 스프라이트는 x 80~120, y 170~210
+    // at("a",100,20) 의 바닥점은 (100,180) → 스프라이트는 x 80~120, y 140~180
     const p = at("a", 100, 20);
-    expect(hitTest([p], 100, 200, box40, () => true)?.id).toBe("a");
+    expect(hitTest([p], 100, 170, box40, () => true)?.id).toBe("a");
   });
 
   it("bbox 밖이면 안 집는다", () => {
     const p = at("a", 100, 20);
-    expect(hitTest([p], 100, 160, box40, () => true)).toBeNull();
-    expect(hitTest([p], 40, 200, box40, () => true)).toBeNull();
+    expect(hitTest([p], 100, 130, box40, () => true)).toBeNull();
+    expect(hitTest([p], 40, 170, box40, () => true)).toBeNull();
   });
 
   it("bbox 안이지만 투명하면 안 집는다", () => {
     const p = at("a", 100, 20);
-    expect(hitTest([p], 100, 200, box40, () => false)).toBeNull();
+    expect(hitTest([p], 100, 170, box40, () => false)).toBeNull();
   });
 
   it("겹치면 앞(앞뒤가 큰) 것을 집는다", () => {
-    // back 바닥점 y=305, front 바닥점 y=356. bbox 는 265~305 와 316~356.
-    // 겹치게 하려고 back 을 더 앞으로 당긴다.
-    const back = at("back", 100, 460); // 바닥점 y=349, bbox 309~349
-    const front = at("front", 100, 500); // 바닥점 y=362, bbox 322~362
-    expect(hitTest([back, front], 100, 340, box40, () => true)?.id).toBe("front");
+    // 앞뒤 1 당 0.18px 뿐이라 두 바닥점이 가깝다 — 그래서 bbox 가 크게 겹친다.
+    const back = at("back", 100, 460); // 바닥점 y=259, bbox 219~259
+    const front = at("front", 100, 500); // 바닥점 y=266, bbox 226~266
+    expect(hitTest([back, front], 100, 250, box40, () => true)?.id).toBe("front");
   });
 
   it("앞것이 투명하면 뒤것으로 넘어간다", () => {
     const back = at("back", 100, 460);
     const front = at("front", 100, 500);
     const opaque = (p: Placement) => p.id === "back";
-    expect(hitTest([back, front], 100, 340, box40, opaque)?.id).toBe("back");
+    expect(hitTest([back, front], 100, 250, box40, opaque)?.id).toBe("back");
   });
 
   it("box 가 null 인 가구는 건너뛴다", () => {
@@ -277,7 +291,7 @@ describe("hitTest", () => {
       hitTest(
         [p],
         100,
-        200,
+        170,
         () => null,
         () => true,
       ),
@@ -287,7 +301,7 @@ describe("hitTest", () => {
   it("알파 판정에 스프라이트 안의 좌표를 넘긴다", () => {
     const p = at("a", 100, 20);
     const seen: [number, number][] = [];
-    hitTest([p], 110, 190, box40, (_p, lx, ly) => {
+    hitTest([p], 110, 160, box40, (_p, lx, ly) => {
       seen.push([lx, ly]);
       return true;
     });
@@ -460,5 +474,90 @@ describe("HOME_SPRAYS 키", () => {
   it("모든 집용 스프레이 키가 카탈로그에 있다", () => {
     const keys = new Set(ALL_ITEMS.map((i) => i.key));
     expect(HOME_SPRAYS.filter((s) => !keys.has(s.key)).map((s) => s.name)).toEqual([]);
+  });
+});
+
+describe("fromScreen — 끌기가 화면 전체를 덮는다", () => {
+  it("바닥 띠 안은 앞뒤만 바뀌고 높이는 0", () => {
+    expect(fromScreen(240, DEPTH_ORIGIN)).toEqual({ x: 240, y: 0, z: 0 });
+    // 앞뒤 512 는 sy 268.3 이라, 268 은 아직 511 이다.
+    expect(fromScreen(240, 268)).toEqual({ x: 240, y: 511, z: 0 });
+    expect(fromScreen(240, 280).y).toBe(512);
+  });
+
+  it("바닥 띠 위로 올리면 앞뒤는 0 이고 높이가 올라간다", () => {
+    expect(fromScreen(240, 100)).toEqual({ x: 240, y: 0, z: 76 });
+    expect(fromScreen(240, 0)).toEqual({ x: 240, y: 0, z: 176 });
+  });
+
+  it("바닥 띠 아래로 내리면 앞뒤는 512 이고 높이가 음수가 된다", () => {
+    const r = fromScreen(240, 288);
+    expect(r.y).toBe(512);
+    expect(r.z).toBeLessThan(0);
+  });
+
+  it("푼 값을 다시 투영하면 끌던 자리로 돌아온다 — 경계에서 튀지 않는다", () => {
+    for (const sy of [0, 100, 175, 176, 177, 220, 268, 270, 287]) {
+      const { x, y, z } = fromScreen(240, sy);
+      expect(toScreen(x, y, z).sy).toBe(Math.round(sy));
+    }
+  });
+
+  it("좌우는 끌기 한계로 자른다", () => {
+    expect(fromScreen(-99, 200).x).toBe(14);
+    expect(fromScreen(9999, 200).x).toBe(498);
+  });
+});
+
+describe("한 칸씩 앞뒤로", () => {
+  const p = (id: string, y: number, seq = 0): Placement =>
+    ({ id, itemKey: "900:a", x: 100, y, z: 0, seq, facing: 0, colorMap: null });
+
+  it("한 칸 앞으로 가면 바로 앞 가구 하나만 넘어선다", () => {
+    const ps = [p("a", 100), p("b", 200), p("c", 300)];
+    const ids = sortedForDraw(stepForward(ps, "a")).map((q) => q.id);
+    expect(ids).toEqual(["b", "a", "c"]);
+  });
+
+  it("한 칸 뒤로 가면 바로 뒤 가구 하나만 넘어선다", () => {
+    const ps = [p("a", 100), p("b", 200), p("c", 300)];
+    const ids = sortedForDraw(stepBackward(ps, "c")).map((q) => q.id);
+    expect(ids).toEqual(["a", "c", "b"]);
+  });
+
+  it("맨 앞에서 더 앞으로는 안 간다", () => {
+    const ps = [p("a", 100), p("b", 200)];
+    expect(stepForward(ps, "b")).toBe(ps);
+  });
+
+  it("맨 뒤에서 더 뒤로는 안 간다", () => {
+    const ps = [p("a", 100), p("b", 200)];
+    expect(stepBackward(ps, "a")).toBe(ps);
+  });
+
+  it("앞뒤가 같아도 한 칸씩 갈린다", () => {
+    const ps = [p("a", 100), p("b", 100), p("c", 100)];
+    const ids = sortedForDraw(stepForward(ps, "a")).map((q) => q.id);
+    expect(ids).toEqual(["b", "a", "c"]);
+  });
+
+  it("없는 id 면 그대로 둔다", () => {
+    const ps = [p("a", 100)];
+    expect(stepForward(ps, "zzz")).toBe(ps);
+  });
+
+  it("번호를 다시 매겨도 보이는 순서는 그대로다", () => {
+    const ps = [p("a", 100), p("b", 200), p("c", 300)];
+    const before = sortedForDraw(ps).map((q) => q.id);
+    const after = stepForward(ps, "a");
+    expect(after.map((q) => q.seq).sort()).toEqual([0, 1, 2]);
+    expect(before).toEqual(["a", "b", "c"]);
+  });
+
+  it("앞으로 갔다 뒤로 오면 제자리", () => {
+    const ps = [p("a", 100), p("b", 200), p("c", 300)];
+    const there = stepForward(ps, "a");
+    const back = stepBackward(there, "a");
+    expect(sortedForDraw(back).map((q) => q.id)).toEqual(["a", "b", "c"]);
   });
 });
